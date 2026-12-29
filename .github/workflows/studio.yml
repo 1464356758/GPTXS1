@@ -41,6 +41,7 @@ jobs:
           node tests/desk.cjs
           node tests/app.cjs
           node tests/cloud.mjs
+          node tests/stories.cjs
           python3 -m unittest discover -s tests -v
       - name: 制作本次工程
         run: |

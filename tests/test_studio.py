@@ -17,7 +17,7 @@ class Studio(unittest.TestCase):
         self.assertEqual((len(result['shots']),result['seconds']),(108,600))
         self.assertEqual(sum(i['voiced'] for i in result['shots']),34)
         self.assertEqual(len(result['plan']['links']),6)
-        self.assertEqual(len(ROLES),13)
+        self.assertEqual(len(ROLES),14)
         self.assertTrue(all(a['end']==b['start'] for a,b in zip(result['shots'],result['shots'][1:])))
         self.assertTrue(all(q['start']<=q['in']<q['out']<=q['end'] for q in result['shots'] if q['line']))
     def test_rejections(self):

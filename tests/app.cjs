@@ -23,7 +23,7 @@ const sim=(name)=>{
 (async()=>{
  for(const edition of ['deepseek','gpt']){
  const {run,el,store}=sim(edition);
- test.match(el.root.innerHTML,/把短篇拍成动画/);
+ test.match(el.root.innerHTML,/写故事/);run('jump(0)');test.match(el.root.innerHTML,/把短篇拍成动画/);
  run('start(example())');test.equal(run('current(p)'),'R08');test.equal(run('shots(p).length'),108);
  test.equal(run('makeRows(p).at(-1).end'),600);
  test.equal(run('shots(p).filter(r=>r.pilot).length'),11);

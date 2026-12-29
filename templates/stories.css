@@ -1,0 +1,50 @@
+#divisions{display:grid;grid-template-columns:1fr 1fr;gap:5px;background:#0b171e;border:1px solid #2e444c;border-radius:15px;padding:5px;margin-bottom:12px}
+#divisions button{border-color:transparent;background:transparent;color:var(--mut);font-size:17px;letter-spacing:.03em}
+#divisions .selected{color:#ffe1ac;border-color:#776143;background:#34332c}
+#divisions button:hover{color:var(--a)}
+nav{margin-bottom:18px}
+.spread,.story-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.story-head{margin:4px 0 18px;overflow-wrap:anywhere}
+.roll{display:flex;gap:5px;width:min(100%,230px)}
+.roll i{flex:1;height:7px;border-radius:3px;background:#36505a}
+.roll i.written{background:var(--a)}.roll i.rated{background:var(--b)}
+.stories .split{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+.stories h1{font-size:clamp(1.55rem,3vw,2rem)}
+.stories h2{font-size:1.25rem;margin-bottom:0}
+.stories .card{padding:clamp(16px,2.4vw,28px)}
+.story-options{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0 20px}
+.story-options button{font-size:.94rem;white-space:normal;padding:7px 3px}
+.story-options .chosen{background:#244742;color:#abf3dc;border-color:#679d8f}
+.story-api{border-top:1px solid var(--line);margin-top:15px;padding:15px 0 2px}
+.story-api input{margin:5px 0 9px}.story-api .row{margin-top:0}
+.stories textarea{font:inherit;font-size:1rem;line-height:1.85}
+.stories .story-welcome{padding:32px 0 4px}.story-welcome h3{font-size:1.42rem;max-width:19em}.story-welcome p{margin:10px 0 20px}.story-welcome .over{color:var(--a)}
+.stories .mut,.stories small,.stories label{font-size:.91rem}
+.stories .pick-mode{margin:16px 0 8px}
+.stories .criteria>div{padding:10px 0;border-bottom:1px solid var(--line)}
+.stories .criteria{margin:4px 0 20px}
+.stories .criteria strong,.sl-no{color:var(--b);font-variant-numeric:tabular-nums}
+.sl-no{margin:0 .6em 0 .2em}
+.stories summary{list-style-position:inside;overflow-wrap:anywhere}
+.stories .standing[open]>summary,.stories .story-file[open]>summary{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px}
+.stories .winning{background:linear-gradient(111deg,#26383a,#1b2a30);border-color:#46665d}
+.winning .score-large{font-size:2.15rem;color:var(--a);display:block;white-space:nowrap}
+.stories .winning h1{margin:0}
+.winning .spread{margin:0 0 14px}
+.stories .quote{margin:12px 0 18px;padding:12px;border-left:3px solid var(--a);background:#0d1c24}
+.stories .quote span{color:var(--a);margin-right:6px}
+.story-marks{display:grid;grid-template-columns:1fr 1fr;gap:14px 25px}
+.story-marks .line{margin:6px 0}
+.stories .standing details{padding:10px 0;background:none;border:none;border-top:1px solid var(--line);border-radius:0}
+.stories pre{max-height:60vh;font-size:1rem}
+.stories .standing details>pre,.stories .story-file>pre{line-height:2;max-width:48em}
+.stories .standing summary{min-height:38px}
+.stories .notice{white-space:pre-wrap}
+.stories button{overflow-wrap:anywhere}
+@media(max-width:760px){#divisions button{padding:7px 3px;font-size:1rem}
+.story-head{gap:10px}.roll{width:100%}.stories .story-welcome{padding-top:18px}
+.story-marks{grid-template-columns:1fr;gap:7px}.stories .mini{min-height:42px}
+.stories .spread{gap:6px}.stories .pick-mode button{padding-left:8px;padding-right:8px}
+.stories .winning h1{font-size:1.35rem}.stories details.standing{padding:14px}.stories .mut,.stories small{font-size:.875rem}
+nav{gap:18px}#tabs button{font-size:.96rem}.story-options button{font-size:.88rem}}
+@media(max-width:365px){#divisions button{font-size:.89rem}#tabs{gap:12px}#tabs button{font-size:.88rem}.stories .story-options button{font-size:.79rem}.stories .card{padding:12px}}

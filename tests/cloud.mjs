@@ -36,3 +36,22 @@ try{
  assert.equal((await msg.json()).choices[0].message.content,'{}');
 }finally{globalThis.fetch=real}
 console.log('Cloud mock passed: private versions, ownership, credentials, provider request');
+const ballot={schema:'story-slate-1',title:'选稿组',rev:2,code:'storyAAAAAAAA',brief:'测试',aspect:'16:9',token:'MOCKKEY',
+ items:[{tag:'Q12345678',id:'12345678',title:'一篇',body:'文章内容',source:'导入',version:1,token:'IGNORE'}]};
+const base='/api/stories';
+assert.equal((await request('POST',base,doc)).status,422);
+assert.equal((await request('POST',url,ballot)).status,422);
+assert.equal((await request('POST',base,{...ballot,items:Array(11).fill(ballot.items[0])})).status,422);
+assert.equal((await request('POST',base,ballot)).status,200);
+assert.equal((await request('POST',base,ballot)).status,200);
+const ballots=(await (await request('GET',base)).json()).items;
+assert.equal(ballots.length,2);
+assert.notEqual(ballots[0].key,ballots[1].key);
+assert.equal((await (await request('GET',url)).json()).items.length,2);
+const keyStory=base+'/'+ballots[0].key;
+assert.equal((await request('GET',keyStory,null,'reader')).status,404);
+assert.equal((await request('GET',url+'/'+ballots[0].key)).status,404);
+const loaded=await (await request('GET',keyStory)).json();
+assert.equal(loaded.items[0].body,ballot.items[0].body);
+assert.equal(loaded.items[0].token,undefined);assert.equal(loaded.token,undefined);
+console.log('Two storage namespaces, old snapshots, ownership and story filters OK')

@@ -19,6 +19,7 @@ const specs={
  R12:{titles:['第一标题','第二标题'],cover:'表情、反差物件、构图与短标题，避免剧透',caption:'具体可回答的分享问题',experiment:'对照组、单变量、相同口径分母、复盘与重剪决定。未取得的数据写未知'}
 };
 const requirements={
+ R02:'当前是第二部分动画制作。只做已选定原稿的改编账，不启动选题、另写原作或评分。',
  R03:'必须有3个不同开头，choice 从0起。排成6至18场，每场10至120整秒，总和尽量等于600，硬范围540至660。场景 turn 不可重复。先心算各场秒数再交。每场 script 约100到180字，写实际戏而非梗概。首场前十秒就给明确动作异常，最后留一个不靠旁白的镜头。',
  R04:'先试读分场，再与原作对照。不能声称做过观众实测。尚有P0或P1必须 REVISE，审查剧本本身，实际素材验收留给后续岗位。',
  R05:'assets 用唯一单字键，人物和醒目物件均列入。places 的键逐字匹配剧本里每个 place，可增加插入镜地点。先提供可执行描述，禁止宣称母版已生成。',
@@ -86,6 +87,6 @@ async function ask({model,token,prompt,signal,proxy=false},send=fetch){
  const resp=await send((cloud||proxy)?'/api/generate':apiUrl,{method:'POST',headers:cloud?{'Content-Type':'application/json'}:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(cloud?{access:token,payload}:payload),signal,cache:'no-store',credentials:cloud?'same-origin':'omit',redirect:'error',referrerPolicy:'no-referrer'});
  if(!resp.ok)throw Error('HTTP '+resp.status+' · '+({400:'检查模型名称和请求格式',401:'请检查密钥',402:'余额不足，已停止',403:'当前访问未获允许',413:'输入过长',429:'请求过快或超额',503:'服务繁忙'}[resp.status]||'服务未完成请求，请核查用量后再试'));
  const res=await resp.json(),c=res.choices?.[0];
- assert(c?.message?.content,'没有完整正文，请检查用量，或切到手动交接');
+ assert(c?.message?.content?.trim(),'没有完整正文，请检查用量，或切到手动交接');
  return {raw:c.message.content.split(token).join('【已隐藏】'),incomplete:c.finish_reason!=='stop',tokens:res.usage?.total_tokens}
 }

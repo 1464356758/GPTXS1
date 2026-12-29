@@ -6,7 +6,7 @@ const pre=(s,c='')=>'<pre class="'+c+'">'+E(s)+'</pre>';
 const details=(title,body,open=false)=>'<details'+(open?' open':'')+'><summary>'+E(title)+'</summary>'+body+'</details>';
 const block=(heading,body)=>'<section class="card"><h3>'+E(heading)+'</h3>'+body+'</section>';
 const choose=(id,list,chosen)=>'<select aria-label="'+E(id)+'" id="'+id+'">'+list.map(([v,t])=>'<option value="'+E(v)+'"'+(v===chosen?' selected':'')+'>'+E(t)+'</option>').join('')+'</select>';
-let mode=KIT.edition,page=0,p=null,focusId='',showSteps=false,stageFilter=0,onlyPilot=false,shotN=0;
+let mode=KIT.edition,page=5,p=null,focusId='',showSteps=false,stageFilter=0,onlyPilot=false,shotN=0;
 let timer,controller,active=false,callInfo='',lastInvalid=false,modePick='',budget=1;
 let form={title:'',source:'',aspect:'16:9',note:'忠于原作的人物、因果和结局。横屏或竖屏按项目设定。优先用可见动作讲清关系，先试开场和最难镜。'};
 let token='',model='deepseek-flash';
@@ -20,7 +20,7 @@ function save(){
 }
 try{
  const val=JSON.parse(localStorage.getItem(storeKey)||'null');
- if(val){if(val.p)p=restore(val.p);if(val.form?.note)form=val.form}
+ if(val){if(val.p){p=restore(val.p);if(!slate.items.length&&!slate.brief&&!entry.body)page=0;}if(val.form?.note)form=val.form}
 }catch{$('unpersist').textContent='没有读取到本地记录，请导入备份。'}
 function download(name,body,type='text/plain'){
  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([body],{type:type+';charset=utf-8'}));
@@ -86,15 +86,18 @@ function board(){
  return html+'<div class="card"><div class="row">'+btn('prev','上一镜','mini',shotN===0)+choose('shot',visible.map((q,i)=>[i,q.id+'　'+time(q.start)]),shotN)+btn('next','下一镜','mini',shotN===visible.length-1)+'</div><div class="rule"></div><div class="over">'+r.id+'　/　'+time(r.start)+' — '+time(r.end)+'　·　'+r.duration+' 秒　'+(r.pilot?'先试制':'')+'</div><h2>'+E(r.frame)+'　'+E(r.action)+'</h2><p>'+E(r.move)+'</p><p class="notice">'+E(r.line?r.speaker+'　「'+r.line+'」':'无台词')+'<br><small>'+E(r.sound)+'</small></p><div class="duo">'+['still','motion'].map((k,i)=>'<div class="shotprompt"><p>'+E(r[k])+'</p>'+btn('c-'+k,i?'复制动态指令':'复制首帧指令','mini')+'</div>').join('')+'</div><p class="mut">前镜　'+E(r.prev)+'<br>后镜　'+E(r.next)+'</p></div>'
 }
 function docs(){
- return block('两个版本 · 使用说明','<p>一篇小说建一个工程。选择「项目」导入 UTF-8 小说，填片名和不可改事实。创建后会进入总制片岗。要换书，先备份旧工程。</p><p>DeepSeek 版先填本人的 API Key。单次生成要检查后采用，多次接力会自动采用通过结构检查的草案。停止后已发送的请求可能仍计费。直连如被浏览器限制，请在电脑运行源码包内的 python3 serve.py 打开本机版，或者切换到手动。</p><p>GPT 版直接复制交接单，发到任意新对话，贴回 JSON。遇到报错按提示纠正，或用「附上错误与原稿」再交本岗。R04 要求返修时，退到 R03。已采用的工作若返修，会撤下其后成果，先导出工程保留旧版。</p><p>R06 每次只画一场文字分镜。分场后做一次线索核对。R08 起要有实际制图、动画、录音和剪辑工具。审片交给未见剧本的观众，人工回填证据。最终 R12 只出方案。全程不自动外发。</p><p>软件默认在当前浏览器保存最近一个工程、表单和草稿，清浏览器数据会丢失。导出的 JSON 包含原文和记录，放在私有位置。换设备或版本时选「读入项目 JSON」。</p>')+details('参考片方法与验证',report())+details('原作 · 兔子只点了一次头',pre(KIT.demo.source))
+ return block('两个版本 · 使用说明','<p>先在「故事创作与评选」写成一批短篇，或多选导入。到评分页用 R13 盲评，检查榜单、决定选拍，再创建独立动画工程。已有确定原作也可直接在下方流程立项。</p><p>一篇小说建一个工程。选择「项目」导入 UTF-8 小说，填片名和不可改事实。创建后会进入总制片岗。要换书，先备份旧工程。</p><p>DeepSeek 版先填本人的 API Key。单次生成要检查后采用，多次接力会自动采用通过结构检查的草案。停止后已发送的请求可能仍计费。直连如被浏览器限制，请在电脑运行源码包内的 python3 serve.py 打开本机版，或者切换到手动。</p><p>GPT 版直接复制交接单，发到任意新对话，贴回 JSON。遇到报错按提示纠正，或用「附上错误与原稿」再交本岗。R04 要求返修时，退到 R03。已采用的工作若返修，会撤下其后成果，先导出工程保留旧版。</p><p>R06 每次只画一场文字分镜。分场后做一次线索核对。R08 起要有实际制图、动画、录音和剪辑工具。审片交给未见剧本的观众，人工回填证据。最终 R12 只出方案。全程不自动外发。</p><p>软件默认在当前浏览器保存最近一个工程、表单和草稿，清浏览器数据会丢失。导出的 JSON 包含原文和记录，放在私有位置。换设备或版本时选「读入项目 JSON」。</p>')+details('参考片方法与验证',report())+details('原作 · 兔子只点了一次头',pre(KIT.demo.source))
 }
 function draw(){
  $('edition').textContent=mode==='deepseek'?'DeepSeek 版':'GPT 手动版';
- $('tabs').innerHTML=['项目','制作','镜头','岗位','指南'].map((t,i)=>btn('t'+i,t,i===page?'on':'')).join('');
- $('root').innerHTML=[home,work,board,()=>'<h2>十三个岗位</h2><p class="mut">按交接顺序取用。角色代表工作分工，实际执行者可兼岗，冷看须独立进行。</p>'+btn('rolesfile','下载岗位清单','mini')+'<div class="rule"></div>'+KIT.roles.map(r=>details(r.role,pre(r.body))).join(''),docs][page]();
+ const writing=page>=5;
+ $('divisions').innerHTML=btn('t5','故事创作与评选',writing?'selected':'')+btn('t0','动画制作',writing?'':'selected');
+ const nav=writing?['写故事','评分','排行榜','存档']:['项目','制作','镜头','岗位','指南'];
+ $('tabs').innerHTML=nav.map((t,i)=>btn('t'+(i+(writing?5:0)),t,i+(writing?5:0)===page?'on':'')).join('');
+ $('root').innerHTML=writing?storyPage():[home,work,board,()=>'<h2>十四个岗位</h2><p class="mut">第一部分由 R02 写作、R13 选片评审，第二部分由 R00 调度原有十三岗。角色代表工作分工，实际执行者可兼岗，冷看须独立进行。</p>'+btn('rolesfile','下载岗位清单','mini')+'<div class="rule"></div>'+KIT.roles.map(r=>details(r.role,pre(r.body))).join(''),docs][page]();
  if($('token'))$('token').value=token;
  $('pick').disabled=active;
- if(active)document.querySelectorAll('button:not([data-a="stop"]),textarea,select,input').forEach(el=>el.disabled=true)
+ if(active||loadingSlate)document.querySelectorAll('button:not([data-a="stop"]),textarea,select,input').forEach(el=>el.disabled=true)
 }
 function stillHere(){focusId='';lastInvalid=false;showSteps=false;callInfo='';save();jump(1)}
 function markError(e){lastInvalid=true;callInfo=e.message||String(e);save();draw();tip(callInfo,true)}
@@ -130,10 +133,12 @@ async function run(){
 }
 
 async function action(a){
+ if(loadingSlate)return;
+ if(a.startsWith('sl-')&&!active){try{await storyAction(a)}catch(e){storyError(e)}return}
  if(a.startsWith('cloud')&&KIT.cloud&&!active){await clouds(a);return}
  if(a==='stop'){controller?.abort();return}
  if(active)return;
- if(/^t\d$/.test(a)){jump(Number(a[1]));return}
+ if(/^t\d$/.test(a)){storyStatus=storyDanger='';jump(Number(a[1]));return}
  if(a==='switch'){mode=mode==='gpt'?'deepseek':'gpt';token='';budget=1;draw();tip(mode==='gpt'?'已切换为 GPT 手动交接':'已切换为 DeepSeek');return}
  if(a==='forget'){token='';draw();tip('本页密钥已清除');return}
  if(a==='txt'||a==='load'){modePick=a;$('pick').value='';$('pick').click();return}
@@ -190,6 +195,7 @@ async function action(a){
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b)action(b.dataset.a).catch(e=>tip(e.message,true))});
 document.addEventListener('input',e=>{
  const {id,value}=e.target;
+ if(id.startsWith('sl-'))storyChanged(id,value);
  if(['source','title','note'].includes(id)){form[id]=value;if(id==='source')$('count').textContent=value.length+' 字符';save()}
  if(id==='draft'){p.draft=value;save()}
  if(id==='token')token=value.trim();
@@ -197,6 +203,10 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',async e=>{
  const {id,value,files}=e.target;
+ if(id==='story-pick'&&files?.length){
+   try{await takeStoryFiles(Array.from(files),e.target.multiple)}catch(err){storyError(err)}return
+ }
+ if(id==='sl-aspect'&&slate.aspect!==value)storyChanged(id,value);
  if(id==='aspect'){form.aspect=value;save()}
  if(id==='budget'){budget=Number(value);draw()}
  if(id==='scene'){stageFilter=Number(value);shotN=0;draw()}
