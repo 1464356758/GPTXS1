@@ -1,0 +1,66 @@
+name: 十分钟放映室 · Android 14 安装与启动检查
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/android-smoke.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 检查故事、审稿和视频流程
+        run: node android/tests/pipeline.cjs
+      - name: 编译与验签（仅用临时签名）
+        shell: bash
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export BT="$ANDROID_HOME/build-tools/35.0.0"
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+          export ECJ="$RUNNER_TEMP/ecj.jar" KEYSTORE="$RUNNER_TEMP/test.jks"
+          if [[ ! -x "$BT/d8" || ! -f "$ANDROID_JAR" ]]; then
+            sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          fi
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/eclipse/jdt/ecj/3.39.0/ecj-3.39.0.jar -o "$ECJ"
+          echo "01f5a92ac19bb2b3bf85e295a68f2c73c264369109158b566ce9b490af982948  $ECJ" | sha256sum -c
+          bash android/pack.sh
+          git diff --exit-code --stat -- android/app/src/main/assets
+      - name: 配置临时 Android 14 模拟器
+        shell: bash
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          if [ ! -w /dev/kvm ]; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
+          sdkmanager "emulator" "system-images;android-34;google_apis;x86_64"
+          avdmanager create avd -f -n ReelTest -k 'system-images;android-34;google_apis;x86_64' -d pixel_5 <<< no
+      - name: 安装、启动和检查首页（无需平台密钥）
+        shell: bash
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" @ReelTest -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -no-metrics > "$RUNNER_TEMP/reel.log" 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 320 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || (tail -40 "$RUNNER_TEMP/reel.log"; exit 1)
+          adb shell input keyevent 82
+          adb install --no-incremental -t android/build/manual/reel-3.apk
+          adb shell am start -W -n cn.weiwan.reel/.MainActivity | tee "$RUNNER_TEMP/start.log"
+          grep -q 'Status: ok' "$RUNNER_TEMP/start.log"
+          sleep 8
+          for attempt in 1 2 3; do
+            adb shell uiautomator dump /sdcard/check.xml || true
+            adb exec-out cat /sdcard/check.xml > "$RUNNER_TEMP/ui.xml" || true
+            if grep -Eq '故事创作|动画制作|DeepSeek' "$RUNNER_TEMP/ui.xml"; then break; fi
+            sleep 4
+          done
+          adb shell dumpsys activity activities | grep -E 'ResumedActivity|mFocusedActivity' | grep cn.weiwan.reel
+          adb logcat -d | grep -Ei 'Uncaught|FATAL EXCEPTION|WebViewFactory|cn.weiwan.reel' | tail -22 || true
+          grep -oE '故事创作|动画制作|DeepSeek|十分钟放映室' "$RUNNER_TEMP/ui.xml" | sort -u
+          grep -Eq '故事创作|动画制作|DeepSeek' "$RUNNER_TEMP/ui.xml"
+
