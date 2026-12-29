@@ -1,0 +1,59 @@
+name: 十分钟放映室 · 构建与检查
+on:
+  workflow_dispatch:
+    inputs:
+      film:
+        description: '输入 demo 试跑，或输入私有仓库 inbox 下工程 JSON 的英文文件名，不含后缀'
+        required: true
+        default: demo
+        type: string
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FILM: ${{ inputs.film }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 检查编号与可见性
+        env:
+          IS_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          python3 - <<'PY'
+          import os,re,sys
+          name=os.environ['FILM']
+          if not re.fullmatch('[A-Za-z][A-Za-z0-9_-]{0,47}',name):sys.exit('请用英文编号')
+          if name!='demo' and os.environ.get('IS_PRIVATE')!='true':sys.exit('公开仓库仅试跑原创示例')
+          PY
+      - name: 安装合成测试工具
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+      - name: 构建双版本并测试
+        run: |
+          python3 studio.py bundle
+          node tests/desk.cjs
+          node tests/app.cjs
+          node tests/cloud.mjs
+          python3 -m unittest discover -s tests -v
+      - name: 制作本次工程
+        run: |
+          mkdir -p artifact
+          if [ "$FILM" = demo ]; then
+            cp out/*.html out/*.txt artifact/
+          else
+            python3 studio.py import "$FILM" "inbox/$FILM.json"
+          fi
+          cp -r "out/$FILM" artifact/制作台
+      - uses: actions/upload-artifact@v7
+        with:
+          name: reel-${{ github.run_number }}
+          path: artifact/
+          retention-days: 5
+          if-no-files-found: error
