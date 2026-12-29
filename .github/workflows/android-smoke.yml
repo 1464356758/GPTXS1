@@ -39,15 +39,28 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           if [ ! -w /dev/kvm ]; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
           sdkmanager "emulator" "system-images;android-34;google_apis;x86_64"
-          avdmanager create avd -f -n ReelTest -k 'system-images;android-34;google_apis;x86_64' -d pixel_5 <<< no
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --force -n ReelTest -k 'system-images;android-34;google_apis;x86_64' -d pixel_5 --path "$ANDROID_AVD_HOME/ReelTest.avd" <<< no
+          test -s "$ANDROID_AVD_HOME/ReelTest.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$ANDROID_AVD_HOME/ReelTest.avd" > "$ANDROID_AVD_HOME/ReelTest.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | tee "$RUNNER_TEMP/avd-list.txt"
+          grep -q 'ReelTest' "$RUNNER_TEMP/avd-list.txt"
       - name: 安装、启动和检查首页（无需平台密钥）
         shell: bash
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           adb start-server
-          "$ANDROID_HOME/emulator/emulator" @ReelTest -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -no-metrics > "$RUNNER_TEMP/reel.log" 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" @ReelTest -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -no-metrics > "$RUNNER_TEMP/reel.log" 2>&1 &
+          emu_pid=$!
           trap 'adb emu kill || true' EXIT
-          timeout 320 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || (tail -40 "$RUNNER_TEMP/reel.log"; exit 1)
+          for tick in {1..70}; do
+            if ! kill -0 "$emu_pid" 2>/dev/null; then tail -60 "$RUNNER_TEMP/reel.log"; exit 1; fi
+            if timeout 6 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            if (( tick == 70 )); then tail -60 "$RUNNER_TEMP/reel.log"; exit 1; fi
+            sleep 3
+          done
           adb shell input keyevent 82
           adb install --no-incremental -t android/build/manual/reel-3.apk
           adb shell am start -W -n cn.weiwan.reel/.MainActivity | tee "$RUNNER_TEMP/start.log"
@@ -63,4 +76,3 @@ jobs:
           adb logcat -d | grep -Ei 'Uncaught|FATAL EXCEPTION|WebViewFactory|cn.weiwan.reel' | tail -22 || true
           grep -oE '故事创作|动画制作|DeepSeek|十分钟放映室' "$RUNNER_TEMP/ui.xml" | sort -u
           grep -Eq '故事创作|动画制作|DeepSeek' "$RUNNER_TEMP/ui.xml"
-
