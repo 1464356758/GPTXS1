@@ -1,0 +1,121 @@
+'use strict';
+function advice(){
+ return '<div class="card">'+headerline('使用指南','先选故事，再拍镜头')+
+ '<p>1　灵感库可以刷新高点赞率榜，也能粘贴你看过的作品与评论。优先写下那个让你想转给某个人的动作。</p><p>2　写作中可以单篇试做、批量导入或补齐十篇。每次启动都会说明请求上限，手机保持在前台更可靠。</p><p>3　审稿室汇总四份独立意见。返修后重审，通过才交 R13。不在原稿中写署名，切到 GPT 手动模式时用新对话接力。</p><p>4　从榜单选中一篇。动画制作逐场完成分镜，在镜头页交给火山试制。视频另计费，只会提交你明确确认的一镜。</p><p>5　「存档」分别导出故事和动画。切换设备、更新或卸载之前请先备份。</p></div>'
+}
+function settingsPage(){
+ return '<div class="row">'+mbtn('return','‹ 返回','mini')+'</div><div class="card">'+headerline('本机设置','模型与密钥')+
+ '<p>密钥在安卓原生窗口输入，可选择只用本次，或用系统密钥库加密保存在本机。不会随作品导出。</p>'+
+ '<label>文字创作方式'+choose('workMode',[['deepseek','DeepSeek 自动接力'],['gpt','GPT 手动交接']],mode)+'</label><label>DeepSeek 模型'+choose('dsModel',[['deepseek-flash','deepseek-flash'],['deepseek-v4-pro','deepseek-v4-pro']],model)+'</label>'+
+ ['deep','ark'].map((k,i)=>'<div class="keyline"><b>'+(i?'火山方舟 · 视频':'DeepSeek · 故事')+'</b><p class="mut">'+(hasKey(k)?'已配置':'未配置')+'　'+(i?'ark.cn-beijing.volces.com':'api.deepseek.com')+'</p><div class="row">'+mbtn('key-'+k,hasKey(k)?'更换密钥':'填写密钥','mini')+(hasKey(k)?mbtn('remove-'+k,'清除','mini')+mbtn('test-'+k,i?'测试查询权限':'测试连接','mini'):'')+'</div></div>').join('')+
+ '<label>火山模型 ID 或推理接入点 ID<input id="arkname" maxlength="100" value="'+E(vcfg.model)+'" placeholder="doubao-seedance-2-6-261215 或 ep-…"></label><p class="mut">使用方舟 API Key。测试只读取任务列表的响应状态，不创建视频。实际可用模型以方舟控制台授权为准。</p>'+mbtn('video','打开视频工作区','accept')+'</div>'+advice()+block('关于本机版','<p>十分钟放映室 · 3.0　数据默认保存在本机。联网刷新只获取公开榜单。使用模型时仅把所需内容发送给对应提供方。教学示例分数为预填数据。</p>'+btn('rolesfile','导出全部岗位手册','mini'))
+}
+function draw(){
+ window.Reel?.working?.(active);
+ if(!document.getElementById('root'))return;
+ const story=page>=5&&page<=9,settings=page===11;
+ const tabs=story?[[5,'写作'],[9,'灵感'],[6,'审稿'],[7,'榜单'],[8,'存档']]:[[0,'项目'],[1,'制作'],[2,'镜头'],[10,'视频'],[3,'岗位']];
+ $('edition').innerHTML=mbtn('settings',(mode==='gpt'?'GPT 手动':'DeepSeek')+' · 设置','link');
+ $('divisions').innerHTML=btn('t5','故事创作',story?'selected':'')+btn('t0','动画制作',!story&&!settings?'selected':'');
+ $('tabs').innerHTML=settings?'':tabs.map(([i,t])=>btn('t'+i,t,i===page?'on':'')).join('');
+ $('tabs').hidden=settings;
+ let main='';
+ if(settings)main=settingsPage();
+ else if(story)main=manual?manualPane():page===5?inputHero()+'<section class="card">'+(writer==='idea'?ideaInput():baseInput())+'</section>'+(slate.items.length?'<section class="card">'+storyList()+'</section>':''):page===9?sourceBoard():page===6?reviewRoom():page===7?leaderboard():vault()+advice();
+ else if(page===10)main=videoPage();
+ else if(page===3)main=block('创作与制作 · 21 岗',teams.map(x=>details(x[0]+'　'+x[1],'<p>'+E(x[2])+'</p>')).join('')+KIT.roles.map(r=>details(r.role,pre(r.body))).join('')+btn('rolesfile','导出全部岗位手册','mini')+btn('t4','改编指南','mini'));
+ else main=[home,work,board,null,docs][page]();
+ $('root').innerHTML=statusBox()+'<div class="'+(story?'stories':'animation')+'">'+main+'</div>';
+ if(active||loadingSlate)document.querySelectorAll('button:not([data-a="stop"]),textarea,select,input').forEach(el=>el.disabled=true)
+}
+async function handleMobile(a){
+ let [,cmd,arg]=a.split('-'),b=studio();storyStatus=storyDanger='';
+ if(cmd==='resume'){const flag=pref('checkpoint',null);assert(flag?.code===slate.code&&flag.rev===slate.rev,'稿箱有变，请重新选择任务');return runChain(flag.kind,flag)}
+ if(cmd==='cancelrun'){remember('checkpoint',null);draw();return}
+ if(cmd==='settings'){if(page!==11)lastMode=page;jump(11);return}
+ if(cmd==='return'){jump(lastMode);return}
+ if(cmd==='video'){jump(10);return}
+ if(cmd==='key'||cmd==='remove'){
+  if(cmd==='remove'&&!confirm('清除本机中这一项密钥？'))return;
+  const result=await nativeCall(cmd,{provider:arg});token=hasKey('deep')?'native-key-present':'';draw();tip(result.message);return
+ }
+ if(cmd==='test'){tip('正在连接…');const result=await nativeCall('test',{provider:arg});tip(result.message);return}
+ if(cmd==='sources'){jump(9);return}
+ if(cmd==='write'){jump(5);return}
+ if(cmd==='open'){let url=safeLink(allSources()[Number(arg)]?.url);if(url)await nativeCall('open',{url});return}
+ if(cmd==='feed'){
+  if(hold)return;hold=true;
+  try{tip('正在读取高点赞率榜…');const res=await nativeCall('feed');research=readFeed(res.html);remember('trend',research);storyStatus='已获取 '+research.length+' 条榜单线索。请选择适合本轮的素材。';if(page===9)draw()}
+  finally{hold=false}return
+ }
+ if(cmd==='addsource'){
+  let t=(sourceDraft+' '+extraDraft).trim(),u=t.match(/https:\/\/(?:v\.|www\.|m\.)?douyin\.com\/[A-Za-z0-9/_-]+/)?.[0]||'';
+  const note=tidy(t.replace(/https?:\/\/\S+/g,'').trim(),2350);
+  assert(note.replace(/[\d\s\p{P}]/gu,'').length>=8,'请记录你看到的动作或共鸣点，不能只粘贴链接');
+  let d={id:'U'+nonce(),url:safeLink(u),title:note.slice(0,22),metric:'自己摘录 · 未核点赞',note,heart:''};
+  samples=[d,...samples].slice(0,24);remember('picks',samples);sourceDraft=extraDraft='';
+  if(!b.plans.length&&b.sources.length<10){b.sources.push(d);b.autoFeed=false;resetPlan();storyStatus='已加入本轮'}else storyStatus='已保存到素材库。';draw();return
+ }
+ if(cmd==='choose'){
+  assert(!slate.items.length||!b.plans.length,'已有按提案创作的故事，请在下一轮更换素材');
+  const t=allSources()[Number(arg)];assert(t,'素材已更新');
+  let hit=b.sources.some(x=>x.id===t.id);assert(hit||b.sources.length<10,'最多十条，请先取消一条');
+  if(b.insights.length&&!confirm('切换素材会撤下共情研究与未用策划，是否继续？'))return;
+  b.autoFeed=false;b.sources=hit?b.sources.filter(x=>x.id!==t.id):[...b.sources,t];resetPlan();draw();return
+ }
+ if(cmd==='analyze'&&mode==='gpt')return handover({key:'R14',label:'共情分析',prompt:sense(b)});
+ if(cmd==='manualwrite')return handover(draftStep());
+ if(cmd==='recopy')return copy(manual.prompt);
+ if(cmd==='correct'){
+  assert(errored?.rev===slate.rev&&errored.code===slate.code,'内容已变更，请重新执行本岗');
+  manual={...errored.step,rev:slate.rev,round:slate.code};paper=errored.raw;errored=null;draw();return
+ }
+ if(cmd==='quit'){manual=null;paper='';draw();return}
+ if(cmd==='apply'){
+  assert(manual?.round===slate.code&&manual.rev===slate.rev,'稿件有变化，重新复制本岗任务');
+  adopt(manual,fromText(paper),'GPT 手动回件');storyStatus='已通过格式核对 · '+manual.label;paper='';manual=null;saveSlate();draw();return
+ }
+ if(cmd==='auditlog'){reviewFile();return}
+ if(cmd==='audit'&&mode==='gpt'){
+  let q=slate.items[selectionIndex],st=pendingAction(slate,b,q,b.auto);assert(st,'请先手动修改');return handover({...st,tag:q.tag})
+ }
+ if(['first','full','draft','plan','analyze','audit','auditall'].includes(cmd))return runChain(cmd)
+}
+async function action(a){
+ if(active&&a!=='stop')return;
+ if(a.startsWith('m-'))return handleMobile(a);
+ if(a.startsWith('v-'))return videoAction(a);
+ if(/^t\d+$/.test(a)){
+  if(manual&&paper&&!confirm('未交回的文本会被清空，继续？'))return;
+  manual=null;paper='';storyDanger=storyStatus='';jump(Number(a.slice(1)));return
+ }
+ if(a==='sl-new'||a==='sl-load'||a==='sl-example'){errored=null;selectionIndex=0}
+ if(a.startsWith('sl-film-')){let q=slate.items[Number(a.split('-')[2])];assert(q&&(isTeaching(q)||clearForScore(q,studio())),'请先通过四岗审读')}
+ return baseAction(a)
+}
+document.addEventListener('input',e=>{
+ let {id,value}=e.target;
+ if(id==='hand')paper=value;
+ if(id==='src-text')sourceDraft=value;if(id==='src-note')extraDraft=value;
+ if(id==='sl-brief'&&!slate.items.length&&studio().plans.length){studio().plans=[];saveSlate()}
+ if(id==='arkname'){vcfg.model=value.trim();saveVideo()}
+ if(id.startsWith('vid-'))videoInput(id.slice(4),value)
+});
+document.addEventListener('change',e=>{
+ let {id,value,checked}=e.target;
+ if(id==='reviewChoice'){selectionIndex=Number(value);draw()}
+ if(id==='workMode'){mode=value;remember('mode',mode);draw()}
+ if(id==='dsModel'){model=value;remember('model',model);draw()}
+ if(id==='autofeed'){studio().autoFeed=checked;saveSlate()}
+ if(id==='autofix'){studio().auto=checked;saveSlate();draw()}
+ if(id==='vid-frames')frameFiles(e.target.files).catch(err=>tip(err.message,true));
+ if(id==='vid-shot')fromShot(value);
+ if(id==='vid-kind'){frames=[];videoInput('kind',value);draw()}
+});
+window.handleBack=()=>{
+ if(active){tip('正在接力，需要时可点停止');return true}
+ if(manual){manual=null;paper='';draw();return true}
+ if(page===5)return false;
+ jump(page===11?lastMode:page===0?5:page<5||page===10?0:5);return true
+};
+window.incomingShare=s=>{if(!s||!s.includes('douyin.com/'))return;sourceDraft=s.slice(0,1200);if(!active){manual=null;jump(9)}else tip('分享已收到，请稍后打开灵感库')};

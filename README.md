@@ -6,10 +6,11 @@
 
 | 入口 | 适合怎么用 |
 |---|---|
+| [安卓 APP 工程 V3](android/) | 抖音灵感、十篇策划、21 岗分工、独立审稿、火山方舟视频试拍。 |
 | [DeepSeek 软件](releases/deepseek.html) | 下载原始文件，用浏览器打开。可单岗、限次或转为手动。 |
 | [GPT 手动软件](releases/gpt.html) | 同一个工程格式，不需要 API Key，复制任务并贴回结果。 |
 | [GPT 接管手册](releases/GPT角色清单与交接手册.txt) | 手机最简单。下载后连同原文发给 GPT，发送第一段接管口令。 |
-| [岗位分工](docs/manual.md) · [14 份岗位卡](roles/) | 每岗有输入、输出、退回条件。 |
+| 网页 V2 · [岗位分工](docs/manual.md) · [14 份岗位卡](roles/) | 每岗有输入、输出、退回条件。 |
 | [600 秒分镜表](films/demo/boards.txt) · [11 镜试拍标准](docs/pilot.md) | 看各场如何接力和复核。 |
 
 在 GitHub 文件页选择 Download raw file。手机文件预览可能关闭脚本。可先看手册，再到私人浏览器或电脑操作。下载完整仓库后，打开 releases 目录也可以直接用。
