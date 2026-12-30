@@ -55,7 +55,7 @@ jobs:
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$ANDROID_AVD_HOME/ReelTest.avd" > "$ANDROID_AVD_HOME/ReelTest.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds | tee "$RUNNER_TEMP/avd-list.txt"
           grep -q 'ReelTest' "$RUNNER_TEMP/avd-list.txt"
-      - name: 安装、启动和检查首页（无需平台密钥）
+      - name: 覆盖升级、旧榜单迁移和密钥跨进程回读（仅假数据）
         shell: bash
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
@@ -70,12 +70,11 @@ jobs:
             sleep 3
           done
           adb shell input keyevent 82
-          adb shell wm size 900x1980
-          adb shell wm density 320
+          sleep 10
           adb shell settings put system screen_off_timeout 480000
           adb install --no-incremental -t previous-release/android/build/manual/reel-3.apk
           adb shell am start -W -n cn.weiwan.reel/.MainActivity
-          sleep 4
+          sleep 7
           python3 android/tests/device.py seed
           adb shell am force-stop cn.weiwan.reel
           adb install --no-incremental -r -t android/build/manual/reel-3.apk
@@ -93,4 +92,3 @@ jobs:
           grep -oE '故事创作|动画制作|DeepSeek|十分钟放映室' "$RUNNER_TEMP/ui.xml" | sort -u
           grep -Eq '故事创作|动画制作|DeepSeek' "$RUNNER_TEMP/ui.xml"
           python3 android/tests/device.py verify
-

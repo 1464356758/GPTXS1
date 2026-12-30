@@ -14,8 +14,14 @@ def texts():
 def label(n):
     return n.get('text') or n.get('content-desc') or ''
 def find(s, matchclass=False):
-    for _ in range(4):
+    for _ in range(7):
         nodes=texts()
+        # The stock launcher's cold start dialog may cover the app on a slow CI runner.
+        # Never dismiss an ANR belonging to the application under test.
+        if any(label(n)=="Pixel Launcher isn't responding" for n in nodes):
+            wait=next(n for n in nodes if label(n)=='Wait')
+            tap_node(wait)
+            continue
         for n in nodes:
             title=n.get('class') if matchclass else label(n)
             if s in title and n.get('bounds')!='[0,0][0,0]':
@@ -24,10 +30,11 @@ def find(s, matchclass=False):
     print('Visible labels:',[label(n)[:48] for n in nodes if label(n) and 'EditText' not in n.get('class')][:25],flush=True)
     raise AssertionError('missing '+s)
 def press(s,matchclass=False):
-    node=find(s,matchclass)
+    tap_node(find(s,matchclass))
+def tap_node(node):
     x,y,z,w=map(int,re.findall(r'\d+',node.get('bounds')))
     shell('input','tap',str((x+z)//2),str((y+w)//2))
-    time.sleep(.7)
+    time.sleep(1.2)
 
 if __name__=='__main__':
     pkg='cn.weiwan.reel'
