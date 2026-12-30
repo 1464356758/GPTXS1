@@ -25,7 +25,17 @@ final class Api {
         try(InputStream in=stream;ByteArrayOutputStream mem=new ByteArrayOutputStream()){
             byte[] buf=new byte[8192];int n;
             while((n=in.read(buf))!=-1){if(mem.size()+n>max)throw new Problem("服务返回内容过大");mem.write(buf,0,n);}
-            return mem.toString("UTF-8");
+            return decodeText(mem.toByteArray());
+        }
+    }
+    static String decodeText(byte[] bytes)throws Problem{
+        try{
+            String value=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+            if(value.startsWith("\uFEFF"))value=value.substring(1);
+            if(value.indexOf('\uFFFD')>=0)throw new Problem("服务返回损坏的文字。已停止，之前的稿件未改动");
+            return value;
+        }catch(java.nio.charset.CharacterCodingException bad){
+            throw new Problem("服务返回的文字不是完整 UTF-8。请检查网络，已保留进度");
         }
     }
     private static String http(int code,String body){
@@ -47,7 +57,7 @@ final class Api {
         }catch(Exception ignored){}
         return "HTTP "+code+" · "+hint+extra;
     }
-    private HttpsURLConnection connect(String key,String url)throws Exception{
+    HttpsURLConnection connect(String key,String url)throws Exception{
         HttpsURLConnection h=(HttpsURLConnection)new URL(url).openConnection();
         h.setInstanceFollowRedirects(false);h.setUseCaches(false);h.setConnectTimeout(18000);
         h.setReadTimeout(175000);h.setRequestProperty("Accept-Encoding","identity");

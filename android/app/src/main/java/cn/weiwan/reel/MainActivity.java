@@ -110,21 +110,28 @@ public final class MainActivity extends Activity {
         int pad=(int)(22*getResources().getDisplayMetrics().density);
         layout.setPadding(pad,pad/2,pad,0);
         EditText box=new EditText(this);box.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        box.setSingleLine(true);box.setHint("API Key");box.setSaveEnabled(false);
+        box.setSingleLine(true);box.setHint("git".equals(who)?"GitHub 细粒度令牌":"API Key");box.setSaveEnabled(false);
         box.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         box.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        CheckBox keep=new CheckBox(this);keep.setText("使用 Android 密钥库加密保存在本机");
-        layout.addView(box);layout.addView(keep);
-        AlertDialog d=new AlertDialog.Builder(this).setTitle("deep".equals(who)?"DeepSeek 密钥":"火山方舟 API Key")
-           .setMessage("不勾选时只在本次打开期间使用。").setView(layout)
+        CheckBox reveal=new CheckBox(this);reveal.setText("临时显示输入内容");
+        reveal.setOnCheckedChangeListener((v,on)->{
+            int end=box.getSelectionEnd();
+            box.setTransformationMethod(on?null:android.text.method.PasswordTransformationMethod.getInstance());
+            box.setSelection(Math.max(0,Math.min(end,box.length())));
+        });
+        CheckBox once=new CheckBox(this);once.setText("仅本次使用，移除已保存的密钥");
+        layout.addView(box);layout.addView(reveal);layout.addView(once);
+        String title="git".equals(who)?"GitHub 私库令牌":"deep".equals(who)?"DeepSeek 密钥":"火山方舟 API Key";
+        AlertDialog d=new AlertDialog.Builder(this).setTitle(title)
+           .setMessage(vault.state(who)+"。默认加密保存在本机，重开应用可继续使用。只需更换时重新填写。").setView(layout)
            .setPositiveButton("确认",null).setNegativeButton("取消",(dialog,w)->done(id,"没有更改"))
            .setOnCancelListener(dialog->done(id,"没有更改")).create();
         d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);d.show();
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            String key=box.getText().toString().trim();
+            String key=box.getText().toString().replace("\u200b","").replace("\ufeff","").trim().replaceFirst("(?i)^Bearer\\s+","");
             if(!key.matches("[!-~]{12,256}")){box.setError("请核对 API Key");return;}
-            try{vault.set(who,key,keep.isChecked());box.setText("");d.dismiss();done(id,"已配置，可测试连接");}
-            catch(Exception e){box.setError("加密存储失败，请取消勾选后再试");}
+            try{vault.set(who,key,!once.isChecked());box.setText("");d.dismiss();done(id,vault.state(who));}
+            catch(Exception e){box.setError("密钥加密或回读失败，请检查锁屏设置或选仅本次使用");}
         });
     }
     private void openLink(String raw)throws Exception{
@@ -159,6 +166,7 @@ public final class MainActivity extends Activity {
         }catch(Exception e){fail(id,"操作未完成。请核对系统权限或改用导出文件。");}
     }
     private final class Bridge{
+        @JavascriptInterface public String keyState(String p){return vault.state(p);}
         @JavascriptInterface public boolean has(String provider){return !vault.get(provider).isEmpty();}
         @JavascriptInterface public void working(boolean on){runOnUiThread(()->{if(web!=null)web.setKeepScreenOn(on);});}
         @JavascriptInterface public void stop(String id){api.stop(id);}
@@ -171,7 +179,7 @@ public final class MainActivity extends Activity {
                    if(Arrays.asList("key","remove","copy","save","open","videoSave").contains(op)){
                        runOnUiThread(()->uiCall(id,op,data));return;
                    }
-                   reply(id,api.execute(id,op,data));
+                   reply(id,op.startsWith("git-")?new PrivateRepo(api).execute(id,op,data):api.execute(id,op,data));
                 }catch(Api.Problem e){fail(id,e.getMessage());}
                 catch(SocketTimeoutException e){fail(id,"请求超时，已提交的请求可能计费。请核对状态。");}
                 catch(IOException e){fail(id,"网络连接失败。确认网络可用后可继续。");}

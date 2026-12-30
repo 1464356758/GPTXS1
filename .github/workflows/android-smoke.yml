@@ -16,8 +16,15 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: 检查故事、审稿和视频流程
-        run: node android/tests/pipeline.cjs
+      - uses: actions/checkout@v6
+        with:
+          ref: 124cf6bb538cd3cc6827f70a97c836543ec7ae1a
+          path: previous-release
+          persist-credentials: false
+      - name: 检查故事、漏斗、中断保护、审稿和视频流程
+        run: |
+          node android/tests/pipeline.cjs
+          node android/tests/release31.cjs
       - name: 编译与验签（仅用临时签名）
         shell: bash
         run: |
@@ -31,6 +38,7 @@ jobs:
           fi
           curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/eclipse/jdt/ecj/3.39.0/ecj-3.39.0.jar -o "$ECJ"
           echo "01f5a92ac19bb2b3bf85e295a68f2c73c264369109158b566ce9b490af982948  $ECJ" | sha256sum -c
+          bash previous-release/android/pack.sh
           bash android/pack.sh
           git diff --exit-code --stat -- android/app/src/main/assets
       - name: 配置临时 Android 14 模拟器
@@ -62,7 +70,15 @@ jobs:
             sleep 3
           done
           adb shell input keyevent 82
-          adb install --no-incremental -t android/build/manual/reel-3.apk
+          adb shell wm size 900x1980
+          adb shell wm density 320
+          adb shell settings put system screen_off_timeout 480000
+          adb install --no-incremental -t previous-release/android/build/manual/reel-3.apk
+          adb shell am start -W -n cn.weiwan.reel/.MainActivity
+          sleep 4
+          python3 android/tests/device.py seed
+          adb shell am force-stop cn.weiwan.reel
+          adb install --no-incremental -r -t android/build/manual/reel-3.apk
           adb shell am start -W -n cn.weiwan.reel/.MainActivity | tee "$RUNNER_TEMP/start.log"
           grep -q 'Status: ok' "$RUNNER_TEMP/start.log"
           sleep 8
@@ -76,3 +92,5 @@ jobs:
           adb logcat -d | grep -Ei 'Uncaught|FATAL EXCEPTION|WebViewFactory|cn.weiwan.reel' | tail -22 || true
           grep -oE '故事创作|动画制作|DeepSeek|十分钟放映室' "$RUNNER_TEMP/ui.xml" | sort -u
           grep -Eq '故事创作|动画制作|DeepSeek' "$RUNNER_TEMP/ui.xml"
+          python3 android/tests/device.py verify
+

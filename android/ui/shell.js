@@ -1,14 +1,18 @@
 'use strict';
 function advice(){
  return '<div class="card">'+headerline('使用指南','先选故事，再拍镜头')+
- '<p>1　灵感库可以刷新高点赞率榜，也能粘贴你看过的作品与评论。优先写下那个让你想转给某个人的动作。</p><p>2　写作中可以单篇试做、批量导入或补齐十篇。每次启动都会说明请求上限，手机保持在前台更可靠。</p><p>3　审稿室汇总四份独立意见。返修后重审，通过才交 R13。不在原稿中写署名，切到 GPT 手动模式时用新对话接力。</p><p>4　从榜单选中一篇。动画制作逐场完成分镜，在镜头页交给火山试制。视频另计费，只会提交你明确确认的一镜。</p><p>5　「存档」分别导出故事和动画。切换设备、更新或卸载之前请先备份。</p></div>'
+ '<p>1　灵感库可以刷新高点赞率榜，也能粘贴你看过的作品与评论。优先写下那个让你想转给某个人的动作。</p><p>2　先筛素材和十份提案，按分数挑选，默认最多写三篇。也能手选、自己写或批量导入。每次启动都会说明请求上限，手机保持在前台更可靠。</p><p>3　审稿室汇总四份独立意见。返修后重审，通过才交 R13。不在原稿中写署名，切到 GPT 手动模式时用新对话接力。</p><p>4　从榜单选中一篇。动画制作逐场完成分镜，在镜头页交给火山试制。视频另计费，只会提交你明确确认的一镜。</p><p>5　「榜单」能找回历届作品和收藏。「存档」里可做整库备份，动画工程需另存。切换设备、更新或卸载之前请先备份。</p></div>'
+}
+function keyCard(key,label,host){
+ const state=window.Reel?.keyState?.(key)||(hasKey(key)?'已配置':'未配置');
+ return '<div class="keyline"><b>'+label+'</b><p class="mut">'+E(state)+'　'+host+'</p><div class="row">'+mbtn('key-'+key,hasKey(key)?'更换密钥':'填写密钥','mini')+(hasKey(key)?mbtn('remove-'+key,'清除','mini')+(key==='git'?'':mbtn('test-'+key,key==='ark'?'测试查询权限':'测试连接','mini')):'')+'</div></div>'
 }
 function settingsPage(){
  return '<div class="row">'+mbtn('return','‹ 返回','mini')+'</div><div class="card">'+headerline('本机设置','模型与密钥')+
- '<p>密钥在安卓原生窗口输入，可选择只用本次，或用系统密钥库加密保存在本机。不会随作品导出。</p>'+
+ '<p>密钥在安卓原生窗口输入，默认用系统密钥库加密保存在本机。圆点是密码遮挡，可在输入时临时显示。选「仅本次」时退出后需要重填。不会随作品导出。</p>'+
  '<label>文字创作方式'+choose('workMode',[['deepseek','DeepSeek 自动接力'],['gpt','GPT 手动交接']],mode)+'</label><label>DeepSeek 模型'+choose('dsModel',[['deepseek-flash','deepseek-flash'],['deepseek-v4-pro','deepseek-v4-pro']],model)+'</label>'+
- ['deep','ark'].map((k,i)=>'<div class="keyline"><b>'+(i?'火山方舟 · 视频':'DeepSeek · 故事')+'</b><p class="mut">'+(hasKey(k)?'已配置':'未配置')+'　'+(i?'ark.cn-beijing.volces.com':'api.deepseek.com')+'</p><div class="row">'+mbtn('key-'+k,hasKey(k)?'更换密钥':'填写密钥','mini')+(hasKey(k)?mbtn('remove-'+k,'清除','mini')+mbtn('test-'+k,i?'测试查询权限':'测试连接','mini'):'')+'</div></div>').join('')+
- '<label>火山模型 ID 或推理接入点 ID<input id="arkname" maxlength="100" value="'+E(vcfg.model)+'" placeholder="doubao-seedance-2-6-261215 或 ep-…"></label><p class="mut">使用方舟 API Key。测试只读取任务列表的响应状态，不创建视频。实际可用模型以方舟控制台授权为准。</p>'+mbtn('video','打开视频工作区','accept')+'</div>'+advice()+block('关于本机版','<p>十分钟放映室 · 3.0　数据默认保存在本机。联网刷新只获取公开榜单。使用模型时仅把所需内容发送给对应提供方。教学示例分数为预填数据。</p>'+btn('rolesfile','导出全部岗位手册','mini'))
+ keyCard('deep','DeepSeek · 故事','api.deepseek.com')+keyCard('ark','火山方舟 · 视频','ark.cn-beijing.volces.com')+
+ '<label>火山模型 ID 或推理接入点 ID<input id="arkname" maxlength="100" value="'+E(vcfg.model)+'" placeholder="doubao-seedance-2-6-261215 或 ep-…"></label><p class="mut">使用方舟 API Key。测试只读取任务列表的响应状态，不创建视频。实际可用模型以方舟控制台授权为准。</p>'+mbtn('video','打开视频工作区','accept')+'</div>'+advice()+block('关于本机版','<p>十分钟放映室 · 3.1　数据默认保存在本机。联网刷新只获取公开榜单。使用模型时仅把所需内容发送给对应提供方。教学示例分数为预填数据。</p>'+btn('rolesfile','导出全部岗位手册','mini'))
 }
 function draw(){
  window.Reel?.working?.(active);
@@ -21,15 +25,22 @@ function draw(){
  $('tabs').hidden=settings;
  let main='';
  if(settings)main=settingsPage();
- else if(story)main=manual?manualPane():page===5?inputHero()+'<section class="card">'+(writer==='idea'?ideaInput():baseInput())+'</section>'+(slate.items.length?'<section class="card">'+storyList()+'</section>':''):page===9?sourceBoard():page===6?reviewRoom():page===7?leaderboard():vault()+advice();
+ else if(story)main=manual?manualPane():page===5?inputHero()+'<section class="card">'+(writer==='idea'?ideaInput():baseInput())+'</section>'+(slate.items.length?'<section class="card">'+storyList()+'</section>':''):page===9?sourceBoard():page===6?reviewRoom():page===7?shelfView():vault()+gitPane()+advice();
  else if(page===10)main=videoPage();
- else if(page===3)main=block('创作与制作 · 21 岗',teams.map(x=>details(x[0]+'　'+x[1],'<p>'+E(x[2])+'</p>')).join('')+KIT.roles.map(r=>details(r.role,pre(r.body))).join('')+btn('rolesfile','导出全部岗位手册','mini')+btn('t4','改编指南','mini'));
+ else if(page===3)main=block('创作与制作 · 22 岗',teams.map(x=>details(x[0]+'　'+x[1],'<p>'+E(x[2])+'</p>')).join('')+KIT.roles.map(r=>details(r.role,pre(r.body))).join('')+btn('rolesfile','导出全部岗位手册','mini')+btn('t4','改编指南','mini'));
  else main=[home,work,board,null,docs][page]();
+ if(story&&!manual&&!active&&mode==='deepseek'&&(page===5||page===6)){
+  const issue=findStuck().length>0;
+  main=issue?recoveryPane()+main:main+recoveryPane()
+ }
  $('root').innerHTML=statusBox()+'<div class="'+(story?'stories':'animation')+'">'+main+'</div>';
+ for(const id of ['pick','story-pick','restore-books'])if($(id))$(id).disabled=active||loadingSlate;
  if(active||loadingSlate)document.querySelectorAll('button:not([data-a="stop"]),textarea,select,input').forEach(el=>el.disabled=true)
 }
 async function handleMobile(a){
  let [,cmd,arg]=a.split('-'),b=studio();storyStatus=storyDanger='';
+ if(cmd==='inspect'||cmd==='unlock')return manageStuck(cmd,Number(arg));
+ if(cmd==='omit'||cmd==='pin')return decide(cmd,Number(arg));
  if(cmd==='resume'){const flag=pref('checkpoint',null);assert(flag?.code===slate.code&&flag.rev===slate.rev,'稿箱有变，请重新选择任务');return runChain(flag.kind,flag)}
  if(cmd==='cancelrun'){remember('checkpoint',null);draw();return}
  if(cmd==='settings'){if(page!==11)lastMode=page;jump(11);return}
@@ -64,7 +75,7 @@ async function handleMobile(a){
   b.autoFeed=false;b.sources=hit?b.sources.filter(x=>x.id!==t.id):[...b.sources,t];resetPlan();draw();return
  }
  if(cmd==='analyze'&&mode==='gpt')return handover({key:'R14',label:'共情分析',prompt:sense(b)});
- if(cmd==='manualwrite')return handover(draftStep());
+ if(cmd==='manualwrite'){const t=nextDraft();assert(t,gateReason(b)||'已完成筛选');return handover(t)}
  if(cmd==='recopy')return copy(manual.prompt);
  if(cmd==='correct'){
   assert(errored?.rev===slate.rev&&errored.code===slate.code,'内容已变更，请重新执行本岗');
@@ -73,7 +84,7 @@ async function handleMobile(a){
  if(cmd==='quit'){manual=null;paper='';draw();return}
  if(cmd==='apply'){
   assert(manual?.round===slate.code&&manual.rev===slate.rev,'稿件有变化，重新复制本岗任务');
-  adopt(manual,fromText(paper),'GPT 手动回件');storyStatus='已通过格式核对 · '+manual.label;paper='';manual=null;saveSlate();draw();return
+  const mid=stepId(manual);adopt(manual,readPacket(paper).x,'GPT 手动回件');const g=readGuard();delete g.blocked[mid];saveGuard(g);storyStatus='已通过格式核对 · '+manual.label;paper='';manual=null;saveSlate();draw();return
  }
  if(cmd==='auditlog'){reviewFile();return}
  if(cmd==='audit'&&mode==='gpt'){
@@ -82,7 +93,11 @@ async function handleMobile(a){
  if(['first','full','draft','plan','analyze','audit','auditall'].includes(cmd))return runChain(cmd)
 }
 async function action(a){
- if(active&&a!=='stop')return;
+ if((active||loadingSlate)&&a!=='stop')return;
+ if(a.startsWith('bk-')){try{await bookAction(a)}catch(e){storyError(e)}return}
+ if(/^t[569]$/.test(a))shelfMode='now';
+ if(a==='t7'&&page!==7){shelfMode='now';selectedBook=selectedItem=''}
+ if(a.startsWith('sl-film-')&&shelfMode!=='now')return;
  if(a.startsWith('m-'))return handleMobile(a);
  if(a.startsWith('v-'))return videoAction(a);
  if(/^t\d+$/.test(a)){
@@ -97,7 +112,7 @@ document.addEventListener('input',e=>{
  let {id,value}=e.target;
  if(id==='hand')paper=value;
  if(id==='src-text')sourceDraft=value;if(id==='src-note')extraDraft=value;
- if(id==='sl-brief'&&!slate.items.length&&studio().plans.length){studio().plans=[];saveSlate()}
+ if(id==='sl-brief'&&!slate.items.length&&studio().plans.length){studio().plans=[];studio().readings=[];studio().decisions={};studio().serial=nonce();saveSlate()}
  if(id==='arkname'){vcfg.model=value.trim();saveVideo()}
  if(id.startsWith('vid-'))videoInput(id.slice(4),value)
 });
@@ -107,6 +122,8 @@ document.addEventListener('change',e=>{
  if(id==='workMode'){mode=value;remember('mode',mode);draw()}
  if(id==='dsModel'){model=value;remember('model',model);draw()}
  if(id==='autofeed'){studio().autoFeed=checked;saveSlate()}
+ if(id==='gateLimit'||id==='gateLine'){studio()[id==='gateLimit'?'limit':'line']=Number(value);slate.rev++;saveSlate();refreshChoices()}
+ if(id==='autoHelp'){studio().autoHelp=checked;saveSlate();draw()}
  if(id==='autofix'){studio().auto=checked;saveSlate();draw()}
  if(id==='vid-frames')frameFiles(e.target.files).catch(err=>tip(err.message,true));
  if(id==='vid-shot')fromShot(value);
@@ -115,6 +132,8 @@ document.addEventListener('change',e=>{
 window.handleBack=()=>{
  if(active){tip('正在接力，需要时可点停止');return true}
  if(manual){manual=null;paper='';draw();return true}
+ if(loadingSlate)return true;
+ if(shelfBack())return true;
  if(page===5)return false;
  jump(page===11?lastMode:page===0?5:page<5||page===10?0:5);return true
 };

@@ -1,0 +1,56 @@
+"""Android emulator only. Exercise V3 data retention and Keystore after a real process death, using no live credentials."""
+import os, re, subprocess, sys, time
+from xml.etree import ElementTree as ET
+
+def adb(*args):
+    return subprocess.check_output(['adb',*args],timeout=35).decode('utf8','replace').strip()
+def shell(*args):
+    return adb('shell',*args)
+
+def texts():
+    shell('uiautomator','dump','/sdcard/reel-ui.xml')
+    data=adb('exec-out','cat','/sdcard/reel-ui.xml')
+    return list(ET.fromstring(data).iter('node'))
+def label(n):
+    return n.get('text') or n.get('content-desc') or ''
+def find(s, matchclass=False):
+    for _ in range(4):
+        nodes=texts()
+        for n in nodes:
+            title=n.get('class') if matchclass else label(n)
+            if s in title and n.get('bounds')!='[0,0][0,0]':
+                return n
+        time.sleep(1.5)
+    print('Visible labels:',[label(n)[:48] for n in nodes if label(n) and 'EditText' not in n.get('class')][:25],flush=True)
+    raise AssertionError('missing '+s)
+def press(s,matchclass=False):
+    node=find(s,matchclass)
+    x,y,z,w=map(int,re.findall(r'\d+',node.get('bounds')))
+    shell('input','tap',str((x+z)//2),str((y+w)//2))
+    time.sleep(.7)
+
+if __name__=='__main__':
+    pkg='cn.weiwan.reel'
+    assert os.environ.get('GITHUB_ACTIONS')=='true' and shell('getprop','ro.kernel.qemu')=='1'
+    if sys.argv[1]=='seed':
+        press('体验十篇示例')
+        find('本轮首选')
+        print('PASS seed old data in V3.0',flush=True)
+    else:
+        find('十篇微故事')
+        press('榜单')
+        find('本轮首选')
+        press('DeepSeek')
+        press('填写密钥')
+        press('android.widget.EditText',True)
+        shell('input','text','LOCALONLYtest7902')
+        # Confirm a synthetic value in an emulator. No provider requests are made.
+        press('确认')
+        find('7902')
+        shell('am','force-stop',pkg)
+        assert 'Status: ok' in shell('am','start','-W','-n',pkg+'/.MainActivity')
+        time.sleep(2)
+        find('十篇微故事')
+        press('DeepSeek')
+        find('7902')
+        print('PASS V3.0 -> V3.1 story migration, settings saved and recovered after force-stop',flush=True)

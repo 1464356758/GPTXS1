@@ -8,7 +8,7 @@ const env=vm.createContext({location:{origin:'https://appassets.androidplatform.
 const run=s=>vm.runInContext(s,env);
 run(ui);
 const value=s=>JSON.parse(JSON.stringify(run(s)));
-run("slate=newSlate();studio().autoFeed=false;studio().serial='TENIDEAS';draw()");
+run("slate=newSlate();studio().autoFeed=false;studio().autoHelp=false;studio().limit=10;studio().serial='TENIDEAS';draw()");
 const prompts=[],words=Array.from('春夏秋冬山河星火潮雪');
 let pause=true;
 env.window.Reel.call=(id,kind,body)=>{
@@ -16,9 +16,10 @@ env.window.Reel.call=(id,kind,body)=>{
  const prompt=JSON.parse(body).messages.at(-1).content;
  packets.push(prompt);let result;
  if(prompt.startsWith('R14')){
-   result={insights:value("studio().sources").map(t=>({id:t.id,quote:t.note.slice(0,9),heart:'熟悉的生活给人安定感',avoid:'原情节不可复制'}))};
+   result={insights:value("studio().sources").map(t=>({id:t.id,fit:[4,4,4],quote:t.note.slice(0,9),heart:'熟悉的生活给人安定感',avoid:'原情节不可复制'}))};
  }else if(prompt.startsWith('R15')){
    result={plans:words.map((w,i)=>({slot:i+1,ref:'S'+(i%5+1),place:w+'县',object:w+'字章',relation:w+'村邻里',conflict:w+'村新事件',ending:w+'县的结局'}))};
+ }else if(prompt.startsWith('R21')){result={readings:words.map((_,i)=>({slot:i+1,marks:[17,16,17,16,17],why:'结尾动作具体，拍得出来'}))}
  }else if(prompt.startsWith('R02')){
    const n=run('slate.items.length'),w=words[n];
    prompts.push(prompt.slice(0,86));
@@ -43,7 +44,7 @@ env.window.Reel.call=(id,kind,body)=>{
  assert.equal(run("missing(slate.items[0],studio())[0]"),'R18');
  await run("handleMobile('m-resume')");
  assert.equal(run("chart(slate).length"),10,run('storyDanger'));
- assert.equal(packets.length,63);
+ assert.equal(packets.length,64);
  assert.equal(packets.filter(s=>s.startsWith('R16')).length,10);
  assert.equal(run("recoverSlate(storyOut()).items.length"),10);
  assert.equal(run("pref('checkpoint',null)"),null);

@@ -51,8 +51,9 @@ function validatedBank(raw,set){
   return {id:t.id,note:tidy(t.note,2400),title:tidy(t.title,120),metric:tidy(t.metric,120),url:safeLink(t.url),heart:safeStoryText(t.heart||'',280,'摘要')}
  });
  assert(new Set(b.sources.map(r=>r.id)).size===b.sources.length,'素材编号重复');
- if(raw.insights?.length)acceptIdeas(b,raw);
+ if(raw.insights?.length)acceptIdeas(b,raw,true);
  if(raw.plans?.length)acceptPlans(b,raw);
+ restoreGate(b,raw);
  b.autoFeed=raw.autoFeed!==false;b.triedFeed=!!raw.triedFeed;b.auto=raw.auto!==false;
  for(let q of set.items){
   const old=raw.notes?.[q.id];if(!old||old.tag!==q.tag)continue;
@@ -65,6 +66,7 @@ function validatedBank(raw,set){
 function isTeaching(q){return q.score?.reviewer?.includes('教学')&&KIT.school.some(a=>a[0]===q.title&&a[1]===q.body)}
 function cleanWorkshop(raw,set){
  set.workshop=validatedBank(raw.workshop,set);
+ for(let q of set.items){if(raw.items.find(i=>i.id===q.id)?.star===true)q.star=true}
  for(let q of set.items)if(q.score&&!isTeaching(q)&&!clearForScore(q,set.workshop))q.score=null;
  if(set.picked&&!set.items.find(q=>q.tag===set.picked.tag)?.score)set.picked=null;
  return set

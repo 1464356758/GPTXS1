@@ -11,7 +11,7 @@ mkdir -p "$TMP/classes" "$TMP/dex"
 M=app/src/main
 if [ -f ../app/stories.js ]; then python3 assemble_ui.py; fi
 node --check "$M/assets/room.js"
-sed -e 's/<manifest /<manifest package="cn.weiwan.reel" android:versionCode="300" android:versionName="3.0.0" /' -e '/<application /i\    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>' "$M/AndroidManifest.xml" > "$TMP/AndroidManifest.xml"
+sed -e 's/<manifest /<manifest package="cn.weiwan.reel" android:versionCode="310" android:versionName="3.1.0" /' -e '/<application /i\    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>' "$M/AndroidManifest.xml" > "$TMP/AndroidManifest.xml"
 "$BT/aapt2" compile --dir "$M/res" -o "$TMP/resources.zip"
 "$BT/aapt2" link --manifest "$TMP/AndroidManifest.xml" -I "$ANDROID_JAR" -A "$M/assets" -o "$TMP/app.apk" "$TMP/resources.zip"
 java -jar "$ECJ" -1.8 -nowarn -proc:none -encoding UTF-8 -bootclasspath "$ANDROID_JAR:$BT/core-lambda-stubs.jar" -d "$TMP/classes" "$M"/java/cn/weiwan/reel/*.java
