@@ -21,7 +21,7 @@ final class PrivateRepo {
         try(InputStream in=src;ByteArrayOutputStream out=new ByteArrayOutputStream()){
             int n;byte[] buf=new byte[16384];
             while((n=in.read(buf))!=-1){
-                if(out.size()+n>limit)throw new Api.Problem("超过整库备份上限，请使用单轮存档");
+                if(out.size()+n>limit)throw new Api.Problem("超过整库备份上限，请在作品详情中导出单篇存档");
                 out.write(buf,0,n);
             }
             return out.toByteArray();

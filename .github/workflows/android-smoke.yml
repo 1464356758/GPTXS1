@@ -55,7 +55,7 @@ jobs:
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$ANDROID_AVD_HOME/ReelTest.avd" > "$ANDROID_AVD_HOME/ReelTest.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds | tee "$RUNNER_TEMP/avd-list.txt"
           grep -q 'ReelTest' "$RUNNER_TEMP/avd-list.txt"
-      - name: 覆盖升级、旧榜单迁移和密钥跨进程回读（仅假数据）
+      - name: 覆盖升级、单篇迁移和密钥跨进程回读（仅假数据）
         shell: bash
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"

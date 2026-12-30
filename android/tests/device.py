@@ -8,9 +8,20 @@ def shell(*args):
     return adb('shell',*args)
 
 def texts():
-    shell('uiautomator','dump','/sdcard/reel-ui.xml')
-    data=adb('exec-out','cat','/sdcard/reel-ui.xml')
-    return list(ET.fromstring(data).iter('node'))
+    # Android 14 can abort its own UiAutomation during a cold launch.
+    # Retry reading only, never repeat an input action or mask an application crash.
+    name='/sdcard/reel-ui.xml'
+    for attempt in range(3):
+        try:
+            shell('rm','-f',name)
+            shell('uiautomator','dump',name)
+            data=adb('exec-out','cat',name)
+            return list(ET.fromstring(data).iter('node'))
+        except (subprocess.CalledProcessError,subprocess.TimeoutExpired,ET.ParseError):
+            if attempt==2 or pkg in shell('logcat','-d','-b','crash'):
+                raise
+            print('Retry reading Android UI',attempt+1,flush=True)
+            time.sleep(2)
 def label(n):
     return n.get('text') or n.get('content-desc') or ''
 def find(s, matchclass=False):
@@ -59,7 +70,7 @@ if __name__=='__main__':
         print("PASS launched V3.2 single-story workspace",flush=True)
         press('榜单')
         find('全库总榜')
-        find('教学示例')
+        find('教学示例 · 10')
         print('PASS legacy teaching stories separate from personal board',flush=True)
         press('DeepSeek')
         press('填写密钥')
