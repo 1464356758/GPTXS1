@@ -41,16 +41,16 @@ jobs:
           bash previous-release/android/pack.sh
           bash android/pack.sh
           git diff --exit-code --stat -- android/app/src/main/assets
-      - name: 配置临时 Android 14 模拟器
+      - name: 配置无 Google 服务依赖的 Android 14 AOSP 模拟器
         shell: bash
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           if [ ! -w /dev/kvm ]; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
-          sdkmanager "emulator" "system-images;android-34;google_apis;x86_64"
+          sdkmanager "emulator" "system-images;android-34;default;x86_64"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           mkdir -p "$ANDROID_AVD_HOME"
-          avdmanager create avd --force -n ReelTest -k 'system-images;android-34;google_apis;x86_64' -d pixel_5 --path "$ANDROID_AVD_HOME/ReelTest.avd" <<< no
+          avdmanager create avd --force -n ReelTest -k 'system-images;android-34;default;x86_64' -d pixel_5 --path "$ANDROID_AVD_HOME/ReelTest.avd" <<< no
           test -s "$ANDROID_AVD_HOME/ReelTest.avd/config.ini"
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$ANDROID_AVD_HOME/ReelTest.avd" > "$ANDROID_AVD_HOME/ReelTest.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds | tee "$RUNNER_TEMP/avd-list.txt"
