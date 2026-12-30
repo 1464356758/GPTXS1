@@ -32,14 +32,14 @@ const ok=(role,a,p)=>{
 };
 async function cases(){
  const x=bench(),r=x.run;
- x.mock(ok);await r("runChain('full')");
+ x.mock(ok);test.equal(r('studio().limit'),1);await r("studio().limit=3;runChain('full')");
  test.equal(r('slate.items.length'),3,r('storyDanger'));test.equal(r('chart(slate).length'),3);
  test.equal(x.calls.length,21);test.equal(r('usedSlots(slate,studio()).has(9)'),true);
  test.equal(r('usedSlots(slate,studio()).has(6)'),false);
  test.equal(r("readGuard().used"),0);test.ok(r("Object.values(studio().notes)[0].checks.R16.finding.length")>720);
  test.match(r("Object.values(studio().notes)[0].checks.R19.fix"),/未提出/);
- test.equal(r("recoverSlate(storyOut()).workshop.readings.length"),10);
- await r("runChain('full')");test.equal(x.calls.length,21);
+ test.equal(r("storyOut(slate.items[0]).origin.slot"),9);
+ await r("runChain('full')");test.equal(x.calls.length,33);test.equal(r('standings().ranked.length'),5);
  const none=bench();none.mock((k,a,p)=>{const v=ok(k,a,p);if(k==='R14')v.insights.forEach(t=>t.fit=[1,1,1]);return v});
  await none.run("runChain('full')");test.deepEqual(none.calls,['R14']);test.equal(none.run('slate.items.length'),0);
  const weak=bench();weak.mock((k,a,p)=>{const v=ok(k,a,p);if(k==='R21')v.readings.forEach(t=>t.marks=[9,20,20,20,20]);return v});
@@ -61,8 +61,10 @@ async function cases(){
  await faults.run("runChain('auditall')");
  test.equal(faults.run('readGuard().used'),2);test.equal(faults.run('findStuck().length'),3);
  test.equal(faults.run('chart(slate).length'),1);test.equal(faults.calls.length,13);
- const back=bench(faults.data);back.mock(ok);await back.run("runChain('auditall')");
- test.equal(back.calls.length,0);test.equal(back.run('readGuard().used'),2);
+ const back=bench(faults.data);
+ back.env.backup=JSON.parse(faults.run("bookBundle()"));
+ back.run("restoreSettings(pref('desk32',null));mergeCandidates(backup.rounds.flatMap(x=>splitLegacy(x.set)))");back.mock(ok);await back.run("runChain('auditall')");
+ test.equal(back.calls.length,0);test.equal(back.run('readGuard().used'),0);
  back.run("manageStuck('unlock',0)");await back.run("runChain('auditall')");
  test.equal(back.calls.length,4);test.equal(back.run('chart(slate).length'),2);
  const targeted=bench();let tripped=false;targeted.env.article=mkStory('船');targeted.run("addDrafts(slate,[article],'手动')");
@@ -80,10 +82,67 @@ async function cases(){
   const t=bench();t.mock(()=>({error:'HTTP '+code}));
   await t.run("runChain('first')");test.equal(t.calls.length,code>=429?2:1);
   test.match(t.run('storyDanger'),new RegExp(String(code)));
-  test.ok(t.run("pref('checkpoint',null).label"));test.equal(t.run('slate.items.length'),0)
+  test.ok(t.run("pref('run32',null).label"));test.equal(t.run('slate.items.length'),0)
  }
  const noRepeat=bench();noRepeat.mock((k,a,p)=>k==='R02'?'not json':ok(k,a,p));await noRepeat.run("runChain('first')");
  await noRepeat.run("runChain('first')");test.equal(noRepeat.calls.filter(x=>x==='R02').length,1);
- console.log('PASS two gates, 21 calls for 3 stories, all-reject, manual override, long feedback, quotes, optional fix on pass, no forged approval, per-round budget, isolated jobs, resume, HTTP, no double writing');
+ await singleStoryCases();
+ console.log('PASS two gates, 21 calls for 3 stories, all-reject, manual override, long feedback, quotes, optional fix on pass, no forged approval, per-run budget, isolated jobs, resume, HTTP, no double writing');
 }
 cases().catch(e=>{console.error(e);process.exitCode=1})
+async function singleStoryCases(){
+ const suite=bench(),r=suite.run;
+ const letters=Array.from('风雨晴雾云天雷电雪冰雹霜潮月');
+ let serial=0;
+ function weak(k,a,p){
+  const data=ok(k,a,p);
+  if(k==='R21')data.readings.forEach(({marks},i)=>{marks.splice(0,5,12+i%6,14,13,15,15)});
+  if(k==='R02')data.stories=[mkStory(letters[serial++])];
+  return data
+ }
+ suite.mock(weak);
+ await r("studio().line=90;studio().limit=10;runChain('full')");
+ test.equal(r("realStories().length"),0);
+ test.equal(suite.calls.length,3);
+ test.match(r("ideaInput()"),/m-fill/);
+ suite.env.confirm=()=>false;
+ await r("handleMobile('m-fill')");test.equal(suite.calls.length,3);
+ suite.env.confirm=()=>true;
+ await r("handleMobile('m-ten')");await r("runChain('full')");
+ test.equal(r("realStories().length"),10,r('storyDanger'));
+ test.equal(suite.calls.length,63);
+ test.equal(r("standings().ranked.length"),10);
+ test.equal(r("new Set(standings().ranks.values()).size"),1);
+ test.equal(r("JSON.parse(bookBundle()).rounds.every(x=>x.set.items.length===1 && Object.keys(x.set.workshop.notes).length===1)"),true);
+ const oldId=r("slate.items[0].id"),tag=r('slate.items[4].tag');
+ await r("bookAction('bk-star-'+slate.items[0].id)");
+ await r("handleMobile('m-one');studio().line=70;runChain('full')");
+ test.equal(r("realStories().length"),11,r('storyDanger'));
+ test.equal(suite.calls.length,71); // R15, R21 and six for one new story.
+ test.equal(r('slate.items[0].id'),oldId);
+ test.equal(r('slate.items[0].star'),true);
+ test.equal(r("slate.items[0].origin.serial!==slate.items[10].origin.serial"),true);
+ r("slate.items[1].score.marks[0]=14;slate.items[0].score.marks[0]=10");
+ test.equal(r("standings().ranks.get(slate.items[0].id)"),11);
+ test.equal(r("standings().ranks.get(slate.items[1].id)"),1);
+ test.match(r("shelfMode='star';shelfItems()"),/第 11 名/);
+ await r("storyAction('sl-edit-0');entry.body+='另一个收尾。';storyAction('sl-keep')");
+ test.equal(r("slate.items[0].star&&!slate.items[0].score&&slate.items[0].version===2"),true);
+ test.equal(r("slate.items[4].tag"),tag);
+ test.equal(r("standings().ranked.length"),10);
+ const pendingId=r('slate.items[0].id');
+ await r("studio().line=70;runChain('first')");
+ test.equal(r("pending()[0].id"),pendingId);test.equal(r('standings().ranked.length'),11);
+ test.equal(r("Object.keys(stateFor(pending()[0],studio()).checks).length"),0);
+ const broken=bench();let hits=0;broken.mock((k,a,p)=>k==='R02'&&++hits===2?'invalid':ok(k,a,p));
+ await broken.run("studio().limit=3;runChain('full')");
+ test.equal(broken.calls.filter(k=>k==='R02').length,3);
+ test.equal(broken.run('standings().ranked.length'),2);
+ test.equal(broken.run('findStuck().length'),1);
+ const box=bench();let reorder=0;
+ box.mock((k,a,p)=>{let d=ok(k,a,p);if(k==='R17'&&!reorder++){d.pass=false;d.fix='重排证据的出场次序'}
+ if(k==='R20')return {code:box.run('slate.items[0].tag'),body:a.原作+'汽笛停了。'};return d});
+ await box.run("runChain('full')");
+ test.equal(box.run("slate.items[0].version===2&&!!slate.items[0].score&&!!storyOut(slate.items[0]).origin.reading&&stateFor(slate.items[0],studio()).history.length===1"),true,box.run('storyDanger'));
+ console.log('PASS strict zero, cancellation, explicit 10, 11th new proposal, tie and filtered global ranks, single edit, new work isolation, one malformed draft, revision history');
+}

@@ -18,7 +18,7 @@ def find(s, matchclass=False):
         nodes=texts()
         if _ in [0,5]:
             print('Looking for',s,'in',sorted(set(n.get('package','') for n in nodes)),flush=True)
-        if _==2 and s in ('体验十篇示例','十篇微故事') and not any(n.get("package")==pkg for n in nodes):
+        if _==2 and s in ('体验十篇示例','单篇创作') and not any(n.get("package")==pkg for n in nodes):
             errors=shell('logcat','-d','-b','crash')
             assert pkg not in errors, 'Application crash detected'
             shell('input','keyevent','KEYCODE_WAKEUP')
@@ -51,14 +51,16 @@ if __name__=='__main__':
     if sys.argv[1]=='seed':
         press('体验十篇示例')
         find('本轮首选')
-        print('PASS seed old data in V3.0',flush=True)
+        print('PASS seed old data in V3.1',flush=True)
     else:
-        find('十篇微故事')
+        find('单篇创作')
         find('动画制作')
         find('故事创作')
-        print("PASS loaded V3.1 with old 10-story round",flush=True)
+        print("PASS launched V3.2 single-story workspace",flush=True)
         press('榜单')
-        find('本轮首选')
+        find('全库总榜')
+        find('教学示例')
+        print('PASS legacy teaching stories separate from personal board',flush=True)
         press('DeepSeek')
         press('填写密钥')
         press('android.widget.EditText',True)
@@ -69,7 +71,7 @@ if __name__=='__main__':
         shell('am','force-stop',pkg)
         assert 'Status: ok' in shell('am','start','-W','-n',pkg+'/.MainActivity')
         time.sleep(2)
-        find('十篇微故事')
+        find('单篇创作')
         press('DeepSeek')
         find('7902')
-        print('PASS V3.0 -> V3.1 story migration, settings saved and recovered after force-stop',flush=True)
+        print('PASS V3.1 -> V3.2 story migration, settings saved and recovered after force-stop',flush=True)

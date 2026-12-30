@@ -18,10 +18,10 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
-          ref: 124cf6bb538cd3cc6827f70a97c836543ec7ae1a
+          ref: 000d932d6dfb21ab8274ee3fa66bbc69fe3d2a4f
           path: previous-release
           persist-credentials: false
-      - name: 检查故事、漏斗、中断保护、审稿和视频流程
+      - name: 检查单篇存储、十篇连写、全库排名、中断保护和视频流程
         run: |
           node android/tests/pipeline.cjs
           node android/tests/release31.cjs

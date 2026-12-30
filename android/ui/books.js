@@ -1,234 +1,237 @@
 'use strict';
-// Current round stays on the V3 key. Inactive rounds live in an IndexedDB transaction.
+// One IndexedDB entry per manuscript. V3.0/3.1 stores are only read at migration.
 const secretPattern=/(?:\b(?:sk|ark)-[A-Za-z0-9_-]{16,}|github_pat_[\w]{15,}|gh[pousr]_[A-Za-z0-9]{20,})/;
-let bookDb=null,oldBooks=[],booksReady=false,bookProblem='',shelfMode='now',shelfPage=0,roundFilter='',selectedBook='',selectedItem='',backupFiles=[];
+const emptyEntry=()=>({title:'',body:'',id:'',batch:''});
+let slate=newSlate(),entry=emptyEntry(),writer='idea',storyDanger='',storyStatus='',storageWarning='',loadingSlate=false;
+let booksReady=false,bookProblem='',bookDb=null,backupFiles=[],draftShelf=[];
+let shelfMode='all',shelfPage=0,selectedItem='',shelfSort='rank',restoreScroll=0;
 const bk=(a,t,c='',off=false)=>btn('bk-'+a,t,c,off);
-const hasRound=(x=slate)=>x.items.length||x.brief||x.workshop?.insights?.length||x.workshop?.plans?.length||x.workshop?.sources.some(t=>t.id[0]==='U');
-function dbOpen(){
- if(bookDb)return bookDb;
- bookDb=new Promise((ok,fail)=>{
-  if(!window.indexedDB){fail(Error('没有可用的历史存储，请先导出本轮'));return}
-  const r=window.indexedDB.open('reel-story-history',1);
-  r.onupgradeneeded=()=>r.result.createObjectStore('rounds',{keyPath:'code'});
-  r.onsuccess=()=>{const db=r.result;db.onversionchange=()=>{db.close();bookDb=null};ok(db)};
-  r.onerror=r.onblocked=()=>fail(Error('无法打开历史，请检查手机空间，当前轮次未替换'))
- });return bookDb
+const pending=()=>slate.items.filter(x=>!x.score&&!isTeaching(x));
+const byId=id=>slate.items.find(q=>q.id===id);
+function stampLabel(n){return new Date(n).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric',year:'numeric'})}
+function saveSlate(){
+ // No manuscript collection in localStorage. Keep the composer when a process dies.
+ const {notes,...plan}=studio();
+ try{
+  remember('desk32',{brief:slate.brief,aspect:slate.aspect,code:slate.code,rev:slate.rev,plan,entry,draftShelf,writer,focus:slate.items[selectionIndex]?.id});
+  storageWarning=''
+ }catch{storageWarning='手机空间不足，未保存最新写作设置，请先备份。'}
 }
-async function txBooks(records){
- const db=await dbOpen();
+function openDB(name,store){
  return new Promise((ok,fail)=>{
-  const tx=db.transaction('rounds',records?'readwrite':'readonly'),store=tx.objectStore('rounds');
-  let job;
-  tx.oncomplete=()=>ok(job?.result);tx.onabort=tx.onerror=()=>fail(Error('本机历史读写失败，请检查剩余空间'));
-  if(records){for(const row of records)store.put(row)}else job=store.getAll()
+  const req=window.indexedDB.open(name,1);
+  req.onupgradeneeded=()=>req.result.createObjectStore(store,{keyPath:store==='rounds'?'code':'id'});
+  req.onsuccess=()=>ok(req.result);
+  req.onerror=req.onblocked=()=>fail(Error('无法打开本机故事库，请检查存储空间'))
  })
 }
-function checkedBook(r){
- const set=recoverSlate(r.set);assert(r.code===set.code,'轮次信息损坏');
- return {code:r.code,set,stamp:r.stamp,draft:r.draft||null,checkpoint:r.checkpoint||null}
+function records(db,store){
+ return new Promise((ok,fail)=>{
+  const tx=db.transaction(store,'readonly'),r=tx.objectStore(store).getAll();
+  tx.oncomplete=()=>ok(r.result);tx.onabort=tx.onerror=()=>fail(Error('无法读取本机故事，请保留原数据'))
+ })
 }
-async function loadBooks(){
- if(booksReady)return;
- const list=await txBooks();
- const checked=list.map(checkedBook);
- oldBooks=checked.filter(r=>r.code!==slate.code).sort((a,b)=>b.stamp-a.stamp);
- booksReady=true;bookProblem=''
+function storeRows(rows,remove=[],initial=false){
+ if(!window.indexedDB&&typeof document.createElement!=='function')return Promise.resolve();
+ assert(bookDb,'故事库未就绪，数据未改动');
+ return new Promise((ok,fail)=>{
+  const tx=bookDb.transaction('articles','readwrite'),table=tx.objectStore('articles');
+  tx.oncomplete=()=>ok();tx.onabort=tx.onerror=()=>fail(Error('写入故事失败。请检查存储空间，先导出备份'));
+  try{
+   for(const r of rows)table.put(r);
+   for(const id of remove)table.delete(id);
+   if(initial)table.put({id:'!migrated',version:1})
+  }catch(e){tx.abort();fail(e)}
+ })
 }
-function primeBooks(){
- if(!window.indexedDB)return;
- loadBooks().then(()=>{if(page===7||page===8)draw()}).catch(e=>{bookProblem=e.message||'请检查本机存储';bookDb=null;if(page===7||page===8)draw()})
+function normalizeOrigin(o){
+ if(!o)return null;
+ let out={brief:safeStoryText(o.brief||'',3000,'创作偏好'),serial:/^[A-Z0-9]{8}$/.test(o.serial)?o.serial:'',slot:0};
+ if(o.plan&&Number.isInteger(o.plan.slot)&&o.plan.slot>=1&&o.plan.slot<=10){
+  out.plan={slot:o.plan.slot,ref:safeStoryText(o.plan.ref||'',26,'提案编号')};
+  for(let k of ['place','object','relation','conflict','ending'])out.plan[k]=tidy(o.plan[k],220,k);
+  out.slot=out.plan.slot
+ }
+ if(o.idea)out.idea={heart:tidy(o.idea.heart,330),avoid:tidy(o.idea.avoid,230),quote:tidy(o.idea.quote,64)};
+ if(o.source)out.source={title:tidy(o.source.title,120),note:tidy(o.source.note,2400),url:safeLink(o.source.url||''),metric:safeStoryText(o.source.metric||'',120,'素材')};
+ if(o.reading)out.reading={marks:points(o.reading.marks,5,20),why:tidy(o.reading.why,480)};
+ return out
 }
-function currentBook(){
- const flag=pref('checkpoint',null);
- return {code:slate.code,set:slate,stamp:Date.now(),draft:entry,checkpoint:flag?.code===slate.code?flag:null}
+function recordOrigin(b,plan,brief){
+ if(!plan)return null;
+ const ref=plan.ref;
+ return normalizeOrigin({brief,serial:b.serial,plan,idea:b.insights.find(x=>x.id===ref),source:b.sources.find(x=>x.id===ref),reading:b.readings.find(x=>x.slot===plan.slot)})
 }
-const allBooks=()=>[currentBook(),...oldBooks.filter(r=>r.code!==slate.code)];
-const wayName=r=>(r.set.title||'未命名')+' · '+r.code.slice(-5);
-const stampLabel=n=>new Date(n).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric',year:'numeric'});
-const getBook=code=>allBooks().find(r=>r.code===code);
+// Single-story JSON keeps the old on-disk format. Each file contains only that manuscript's context.
+function storyOut(q){
+ assert(q&&byId(q.id)===q,'请选一篇故事');
+ const rec=stateFor(q,studio()),origin=normalizeOrigin(q.origin);
+ const single={schema:STORY_SCHEMA,code:'story'+q.id,title:q.title.slice(0,76),rev:q.version,brief:origin?.brief||'',aspect:q.aspect||'16:9',picked:q.film?{tag:q.tag,film:q.film}:null,
+  items:[{id:q.id,tag:q.tag,source:q.source,version:q.version,title:q.title,body:q.body,score:q.score,star:!!q.star}],
+  workshop:{serial:q.id,sources:[],insights:[],plans:[],notes:{[q.id]:{...rec,plan:null}},auto:studio().auto,autoFeed:false}};
+ const checked=recoverSlate(single);
+ assert(!q.score||checked.items[0].score,'评分依据不完整，未覆盖原分数');
+ checked.origin=origin;checked.created=q.created;checked.updated=q.updated;return checked
+}
+function asRow(q){return {id:q.id,set:storyOut(q)}}
+async function commitArticles(changed,removed=[]){
+ try{
+  await storeRows(changed.map(asRow),removed);
+  saveSlate();
+  if(storageWarning)throw Error(storageWarning)
+ }catch(e){
+  storageWarning='上次更改未能完整保存，请先备份。'+e.message;
+  throw Error(storageWarning)
+ }
+}
+function splitLegacy(raw,stamp=Date.now()){
+ const s=recoverSlate(raw),b=s.workshop;
+ return s.items.map((q,i)=>{
+  let record=stateFor(q,b);
+  q.origin=s.items.length===1&&raw.origin?normalizeOrigin(raw.origin):recordOrigin(b,record.plan,s.brief);
+  record.plan=q.origin?.plan||null;
+  q.created=Number.isSafeInteger(raw.created)&&raw.created>0?raw.created:stamp-s.items.length+i;
+  q.updated=Number.isSafeInteger(raw.updated)&&raw.updated>0?raw.updated:q.created;
+  q.aspect=s.aspect;if(s.picked?.tag===q.tag)q.film=s.picked.film;
+  return {q,record}
+ })
+}
+function attachArticle(q,record){
+ slate.items.push(q);studio().notes[q.id]=record
+}
+function mergeCandidates(candidates){
+ const articles=[],used=new Set(slate.items.map(q=>q.id)),tags=new Set(slate.items.map(q=>q.tag));
+ const byText=new Map(slate.items.map(q=>[q.title+'\u0000'+q.body,q]));
+ for(const {q,record} of candidates){
+  const key=q.title+'\u0000'+q.body,copy=byText.get(key);
+  if(copy){
+   if(q.star&&!copy.star){copy.star=true;if(!articles.includes(copy))articles.push(copy)}
+   if(!copy.score&&q.score&&copy.tag===q.tag){copy.score=q.score;studio().notes[copy.id]=record;if(!articles.includes(copy))articles.push(copy)}
+   continue
+  }
+  while(used.has(q.id))q.id=nonce();
+  if(tags.has(q.tag)){
+   do{q.tag='Q'+nonce()}while(tags.has(q.tag));
+   if(q.score)q.score.code=q.tag;record.tag=q.tag;
+   for(let check of Object.values(record.checks))check.code=q.tag
+  }
+  tags.add(q.tag);used.add(q.id);byText.set(key,q);
+  attachArticle(q,record);articles.push(q)
+ }
+ return articles
+}
+async function importAll(raw){
+ const arr=raw?.schema==='reel-books-v1'?raw.rounds:[{set:raw}];
+ assert(Array.isArray(arr)&&arr.length&&arr.length<=5000,'请选择故事 JSON 或整库备份');
+ const list=arr.flatMap(r=>splitLegacy(r.set,Number.isSafeInteger(r.stamp)?r.stamp:Date.now()));
+ assert(list.length,'文件里没有已入稿故事');
+ if(!confirm('读到 '+list.length+' 篇作品。将逐篇加入故事库，重复稿不另建，现有稿件保留。继续？'))return;
+ const n=slate.items.length,changed=mergeCandidates(list);
+ if(changed.length){slate.rev++;await commitArticles(changed)}
+ jumpShelf(list.every(x=>isTeaching(x.q))?'demo':'all');
+ storyStatus='已加入 '+(slate.items.length-n)+' 篇，合并重复记录 '+(list.length-(slate.items.length-n))+' 份。'
+}
+function restoreSettings(d){
+ if(!d)return;
+ if(d.plan)slate.workshop=validatedBank(d.plan,{items:[]});
+ if(/^story[A-Z0-9]{8}$/.test(d.code))slate.code=d.code;
+ if(Number.isSafeInteger(d.rev))slate.rev=d.rev;
+ slate.brief=d.brief||'';slate.aspect=d.aspect==='9:16'?'9:16':'16:9';
+ if(d.entry)entry={...emptyEntry(),...d.entry};
+ if(['idea','write','batch'].includes(d.writer))writer=d.writer;
+ if(Array.isArray(d.draftShelf))draftShelf=d.draftShelf
+}
+async function primeBooks(){
+ if(!window.indexedDB&&typeof document.createElement!=='function'){booksReady=true;draw();return}
+ loadingSlate=true;draw();
+ try{
+  bookDb=await openDB('reel-articles-32','articles');
+  const rows=await records(bookDb,'articles');
+  const init=rows.some(r=>r.id==='!migrated');
+  const prior=pref('desk32',null);
+  if(init){
+   restoreSettings(prior);
+   for(const row of rows){
+    if(row.id==='!migrated')continue;
+    const [a]=splitLegacy(row.set);
+    assert(a&&a.q.id===row.id,'本地故事编号不一致');
+    attachArticle(a.q,a.record)
+   }
+  }else{
+   const seed=JSON.parse(localStorage.getItem('shortlist-1-'+KIT.edition)||'null');
+   const previous=await openDB('reel-story-history','rounds');
+   const old=await records(previous,'rounds');previous.close();
+   let candidates=[];
+   if(seed?.slate){
+    const set=recoverSlate(seed.slate);
+    const {notes,...plan}=set.workshop;
+    restoreSettings({brief:set.brief,aspect:set.aspect,plan,entry:seed.entry,writer:seed.entry?.batch?'batch':seed.entry?.body||seed.entry?.title?'write':'idea'});
+    studio().limit=1;studio().exact=false;
+    candidates.push(...splitLegacy(seed.slate));
+    const oldGuard=pref('guard.'+set.code,null);
+    if(oldGuard)remember('guard.'+slate.code,oldGuard)
+   }
+   for(let r of old.sort((a,b)=>b.stamp-a.stamp)){
+    if(r.code===seed?.slate?.code)continue;
+    candidates.push(...splitLegacy(r.set,r.stamp));
+    if(r.draft&&(r.draft.title||r.draft.body||r.draft.batch))draftShelf.push(r.draft)
+   }
+   const first=mergeCandidates(candidates);
+   saveSlate();assert(!storageWarning,storageWarning);
+   await storeRows(first.map(asRow),[],true);
+   if(first.length)storyStatus='已将旧存档转成 '+first.length+' 篇独立作品，评分和收藏已保留。'
+  }
+  slate.items.sort((x,y)=>x.created-y.created);
+  const focus=prior?.focus||slate.items.at(-1)?.id;
+  selectionIndex=Math.max(0,slate.items.findIndex(q=>q.id===focus));
+  if(page===0&&slate.items.length)page=5;
+  booksReady=true
+ }catch(e){
+  bookProblem='故事库暂未打开，旧数据保留。'+e.message;
+  storageWarning=bookProblem
+ }finally{loadingSlate=false;draw()}
+}
+function bookBundle(){
+ const rounds=slate.items.map(q=>({code:'story'+q.id,stamp:q.updated,set:storyOut(q)}));
+ assert(rounds.length,'还没有可备份的作品');
+ const data=JSON.stringify({schema:'reel-books-v1',rounds});
+ assert(!secretPattern.test(data),'作品可能含有密钥，请检查后再导出');
+ assert(new Blob([data]).size<=12*1024*1024,'整库超过 12 MB，请在故事详情中分别导出');
+ return data
+}
 async function lockBooks(fn){
  if(loadingSlate||active)return;
  loadingSlate=true;
- try{await loadBooks();return await fn()}
- catch(e){if(!booksReady)bookDb=null;throw e}
- finally{loadingSlate=false;draw()}
+ try{return await fn()}finally{loadingSlate=false;draw()}
 }
-async function useSlate(next,dest=5,source=null){
- if(next===slate){shelfMode='now';jump(dest);return}
- const keep=!!(hasRound()||entry.body||entry.batch||entry.title||entry.id);
- if(storageWarning&& !keep)throw Error('旧版存档尚未读出，请先导出备份，避免覆盖。');
- if(keep&&!confirm('当前轮次将自动保留在「榜单 → 历届」。切换后可回来继续写。确定切换吗？'))return;
- return lockBooks(async()=>{
-  let saveOld=null;
-  if(keep){
-   saveOld=checkedBook({...currentBook(),set:storyOut()});
-   await txBooks([saveOld])
-  }
-  if(!source&&getBook(next.code))next={...next,code:freshBookCode()};
-  const draft=source?.draft||emptyEntry(),prevCheckpoint=pref('checkpoint',null);
-  try{
-   remember('checkpoint',source?.checkpoint||null);
-   localStorage.setItem(slateKey,JSON.stringify({slate:next,entry:draft,reply:''}))
-  }catch(e){remember('checkpoint',prevCheckpoint);throw Error('当前轮次未切换，本机剩余空间不足')}
-  oldBooks=[...(saveOld?[saveOld]:[]),...oldBooks].filter(r=>r.code!==next.code);
-  slate=next;entry=draft;reply='';writer=entry.batch?'batch':entry.id||entry.body||entry.title?'write':'idea';
-  selectionIndex=0;manual=errored=null;paper='';storyDanger=storyStatus=storageWarning='';
-  shelfMode='now';roundFilter=searchTerm=selectedBook=selectedItem='';shelfPage=0;jump(dest)
- })
-}
-function freshBookCode(){let id;do{id='story'+nonce()}while(getBook(id));return id}
-function starButton(q,code=slate.code){
- return bk('star-'+code+'-'+q.id,q.star?'★ 已收藏':'☆ 收藏',q.star?'mini starred':'mini')
-}
-function refreshOpen(){
- const open=Array.from(document.querySelectorAll('details')).map(d=>d.open);
- draw();document.querySelectorAll('details').forEach((d,i)=>{if(open[i])d.open=true})
-}
-async function toggleStar(code,id){
- const rec=getBook(code),q=rec?.set.items.find(t=>t.id===id);
- assert(q,'故事已变更，请返回榜单');
- const before=q.star;
- if(q.star)delete q.star;else q.star=true;
- try{
-  if(code===slate.code){saveSlate();assert(!storageWarning,storageWarning)}
-  else{loadingSlate=true;await txBooks([rec])}
- }catch(e){q.star=before;throw e}finally{loadingSlate=false}
- refreshOpen();tip(q.star?'已收藏，可在榜单跨轮查看':'已取消收藏')
-}
-function switchShelf(view){
- shelfMode=view;shelfPage=0;searchTerm=roundFilter=selectedBook=selectedItem='';storyStatus=storyDanger='';jump(7)
-}
-function shelfNav(){
- return '<div class="shelftabs">'+[['now','本轮'],['past','历届'],['all','总榜'],['star','★ 收藏']].map(([k,s])=>bk('show-'+k,s,shelfMode===k?'chosen':'')).join('')+'</div>'
-}
-function bookRows(view){
- let rows=[];
- const key=searchTerm.trim().toLocaleLowerCase();
- for(let rec of allBooks()){
-  if(roundFilter&&rec.code!==roundFilter)continue;
-  for(let q of rec.set.items){
-   if(view==='star'&&!q.star)continue;
-   if(view==='all'&&isTeaching(q))continue;
-   if(key&&!(wayName(rec)+' '+q.title+' '+q.body).toLocaleLowerCase().includes(key))continue;
-   rows.push({q,rec})
-  }
- }
- return rows.sort((a,b)=>a.q.score&&b.q.score?cmpScore(a.q,b.q)||b.rec.stamp-a.rec.stamp:Number(!!b.q.score)-Number(!!a.q.score)||b.rec.stamp-a.rec.stamp)
-}
-function shelfItems(){
- const rows=bookRows(shelfMode);
- const chunk=12;
- shelfPage=Math.min(shelfPage,Math.max(0,Math.ceil(rows.length/chunk)-1));
- const i=shelfPage*chunk;
- let h='<div class="spread"><small>'+rows.length+' 篇 · 已评 '+rows.filter(r=>r.q.score).length+'</small><small>按评分排列</small></div>';
- if(!rows.length)return h+block(shelfMode==='star'?'未找到收藏':'没有符合条件的故事','<p>可在稿箱、审稿或榜单里点星号。未评分作品也会保留。</p>'+bk('show-past','查看历届','mini'));
- h+=rows.slice(i,i+chunk).map(({q,rec},j)=>'<section class="card bookitem"><div class="spread"><small>'+E(wayName(rec))+'</small><b class="accent">'+(q.score?scoreOf(q)+' 分':'未评')+'</b></div><h3>'+E(q.title)+'</h3><p>'+E(q.body.slice(0,66))+'…</p><div class="row">'+bk('open-'+rec.code+'-'+q.id,'读故事','accept')+starButton(q,rec.code)+'</div></section>').join('');
- if(rows.length>chunk)h+='<div class="row">'+bk('prev','上一页','mini',!i)+'<small>'+(shelfPage+1)+' / '+Math.ceil(rows.length/chunk)+'</small>'+bk('next','下一页','mini',i+chunk>=rows.length)+'</div>';
- return h
-}
-function roundList(){
- const rows=allBooks().filter(r=>r.code===slate.code||hasRound(r.set)||r.draft);
- return '<div class="spread"><h2>历届选片</h2>'+btn('sl-new','开新一轮','mini')+'</div><p class="mut">本机自动保存。可直接看历史榜单和原文，切回旧轮次再继续创作。</p>'+rows.map(r=>{
-  const top=chart(r.set)[0],n=r.set.items.length;
-  return '<section class="card"><small class="jade">'+(r.code===slate.code?'当前轮次':stampLabel(r.stamp))+' · '+r.code.slice(-5)+'</small><h3>'+E(r.set.title)+'</h3>'+
-   '<p>'+n+' 篇 · 已评 '+chart(r.set).length+' · 收藏 '+r.set.items.filter(q=>q.star).length+'</p>'+
-   '<p class="mut">'+(top?'领先　《'+E(top.title)+'》 '+scoreOf(top)+' 分':E(r.set.items[0]?.title||r.set.brief?.slice(0,50)||'尚未入稿'))+'</p>'+
-   '<div class="row">'+bk('round-'+r.code,'看这轮榜单','accept')+bk('resume-'+r.code,'继续本轮','mini')+'</div></section>'
- }).join('')
-}
-function pastChart(rec){
- const ranked=chart(rec.set),rest=rec.set.items.filter(x=>!x.score);
- return '<div class="row">'+bk('back','‹ 历届','link')+bk('resume-'+rec.code,'切回这轮','mini')+'</div><h2>'+E(wayName(rec))+'</h2>'+
- (ranked.length||rest.length?[...ranked,...rest].map(q=>'<article class="card bookitem"><div class="spread"><b>'+(q.score?'#'+n2(ranked.findIndex(x=>!cmpScore(q,x))+1)+'　':'')+E(q.title)+'</b><span class="accent">'+(q.score?scoreOf(q)+' 分':'待审')+'</span></div><div class="row">'+bk('open-'+rec.code+'-'+q.id,'正文与审读','mini')+starButton(q,rec.code)+'</div></article>').join(''):'<p>这轮只有素材或草稿，切回这轮可继续。</p>')
-}
-function browseOne(rec,q){
- const r=rec.set.workshop?.notes[q.id],checks=r?.tag===q.tag?Object.values(r.checks):[];
- return '<div class="row">'+bk('back','‹ 返回列表','link')+starButton(q,rec.code)+'</div><section class="card"><small class="jade">'+E(wayName(rec))+' · v'+q.version+'</small><h2>'+E(q.title)+'</h2><p class="mut">'+countText(q.body)+' 字符 · '+(q.score?scoreOf(q)+' 分':'尚未评分')+'</p>'+
-  (q.score?details('七项评分与选片建议',critique(q)):'')+
-  (checks.length?details('查看审读 · '+checks.length+' 岗',checks.map(x=>'<h3>'+x.role+' · '+(x.pass?'通过':'退修')+'</h3><p>'+E(x.finding)+'</p><p class="mut">'+E(x.fix)+'</p>').join('')):'')+
-  '<div class="reader">'+E(q.body)+'</div><div class="row">'+bk('down-'+rec.code+'-'+q.id,'导出正文','mini')+bk('resume-'+rec.code,'切回该轮','accept')+'</div></section>'
-}
-function shelfView(){
- const nav=shelfNav();
- if(shelfMode==='now')return nav+leaderboard()+'<div class="row">'+btn('sl-new','开新一轮','mini')+bk('show-past','历届榜单','mini')+'</div>';
- if(!booksReady)return nav+warning(bookProblem||'正在打开本机记录…');
- const rec=getBook(selectedBook),q=rec?.set.items.find(x=>x.id===selectedItem);
- if(q)return nav+browseOne(rec,q);
- if(shelfMode==='past')return nav+(rec?pastChart(rec):roundList());
- return nav+'<section class="card bookfilter"><h2>'+(shelfMode==='star'?'我的收藏':'跨轮总榜')+'</h2>'+
- '<input id="findBook" type="search" value="'+E(searchTerm)+'" placeholder="搜篇名、正文、轮次">'+choose('filterBook',[['','所有轮次'],...allBooks().map(r=>[r.code,wayName(r)])],roundFilter)+
- '<small>'+(shelfMode==='all'?'不混入教学示例。待审排在末尾。':'收藏跟随故事，改稿后显示最新版。')+'</small></section><div id="bookRows">'+shelfItems()+'</div>'
-}
-function shelfBack(){
- if(page!==7||shelfMode==='now')return false;
- if(selectedItem){selectedItem='';if(shelfMode!=='past')selectedBook=''}
- else if(selectedBook)selectedBook='';else shelfMode='now';
- jump(7);return true
-}
-function bookBundle(){
- const rounds=allBooks().filter(r=>hasRound(r.set)).map(r=>({code:r.code,stamp:r.stamp,set:storyOut(r.set)}));
- assert(rounds.length,'暂无可备份的故事或提案');
- const data=JSON.stringify({schema:'reel-books-v1',rounds});
- assert(!secretPattern.test(data),'作品可能含有密钥，请检查后再导出');
- assert(new Blob([data]).size<=12*1024*1024,'备份超过 12 MB，请分轮导出');return data
-}
-async function mergeBooks(text){
- const x=JSON.parse(text.replace(/^\uFEFF/,''));
- assert(x?.schema==='reel-books-v1'&&Array.isArray(x.rounds)&&x.rounds.length&&x.rounds.length<=2000,'请选择整库备份文件');
- const known=new Map(allBooks().map(r=>[r.code,JSON.stringify(storyOut(r.set))]));
- const pending=[];
- for(let a of x.rounds){
-  const v=checkedBook({code:a.code,set:a.set,stamp:Number.isSafeInteger(a.stamp)&&a.stamp>0&&a.stamp<=Date.now()?a.stamp:Date.now()});
-  const packed=JSON.stringify(v.set);
-  if(known.get(v.code)===packed)continue;
-  if(known.has(v.code)){
-   const equal=[...known.values()].some(s=>s.replace(/^(\{"schema":"story-slate-1","code":")story[A-Z0-9]{8}/,'$1')===packed.replace(/^(\{"schema":"story-slate-1","code":")story[A-Z0-9]{8}/,'$1'));
-   if(equal)continue;
-   do{v.code=freshBookCode()}while(known.has(v.code));v.set.code=v.code
-  }
-  known.set(v.code,JSON.stringify(v.set));pending.push(v)
- }
- if(!pending.length){storyStatus='本机已包含这批轮次。';return}
- if(!confirm('将 '+pending.length+' 个轮次加入历届榜单。同名但有变动的轮次另存，当前稿箱保持原样。继续？'))return;
- await txBooks(pending);oldBooks=[...oldBooks,...pending].sort((a,b)=>b.stamp-a.stamp);
- switchShelf('past');storyStatus='已合并 '+pending.length+' 个轮次。'
-}
+function storyError(e){storyDanger=e.message||String(e);storyStatus='';draw();window.scrollTo(0,0);tip(storyDanger,true)}
 function gitPane(){
  const repo=pref('repo','');
- return '<section class="card"><div class="over">整库备份</div><h2>历史与收藏</h2><p>切换轮次时自动存到本机。整库备份含已入稿故事、提案、选材、评审和收藏，不含密钥、编辑框草稿或动画工程。</p>'+
- '<div class="row">'+bk('show-past','历届榜单','accept')+bk('show-star','★ 收藏','mini')+'</div><div class="row">'+bk('backup','整库导出','mini')+bk('restore','合并备份','mini')+'</div>'+
+ return '<section class="card"><div class="over">整库备份</div><h2>备份与恢复</h2><p>每篇独立保存在本机。整库备份含正文、对应素材、审读和收藏，不含密钥、编辑框草稿或动画工程。</p>'+
+ '<div class="row">'+bk('show-all','全库排名','accept')+bk('show-star','★ 收藏','mini')+'</div><div class="row">'+bk('backup','导出整库','mini')+bk('restore','导入备份','mini')+'</div>'+
  details('GitHub 私有仓库备份', '<p>只在点备份并确认时上传。每次新增独立快照，不覆盖旧文件。请用自己掌控、有初始提交的私人仓库。</p><label>仓库（用户名/仓库名）<input id="repo31" autocapitalize="none" spellcheck="false" maxlength="140" value="'+E(repo)+'" placeholder="owner/private-stories"></label>'+
  '<p class="mut">在 GitHub 创建只授权该仓库 Contents 读写的细粒度令牌，填入下方原生窗口。公开仓库会被拒绝。</p>'+keyCard('git','GitHub · 私人备份','api.github.com')+
  '<div class="row">'+bk('verify','验证私库','mini')+bk('push','备份全部','accept')+bk('list','查看备份','mini')+'</div>'+
  backupFiles.map((n,i)=>'<div class="row">'+bk('pull-'+i,'合并 '+n.slice(0,19).replace('T',' ')+' UTC','mini')+'</div>').join('')+
  '<p class="mut">网络中断后先查看备份。整库最多 12 MB，上传前会压缩。不会自动同步或删除远端记录。</p>',!!repo)+'</section>'
 }
-async function bookAction(a){
- const [,cmd,code,id]=a.split('-');storyDanger=storyStatus='';
- if(cmd==='show'){if(!booksReady&&code!=='now')await loadBooks();switchShelf(code);return}
- if(cmd==='back'){shelfBack();return}
- if(cmd==='star')return toggleStar(code,id);
- if(cmd==='round'||cmd==='open'){selectedBook=code;selectedItem=id||'';jump(7);return}
- if(cmd==='down'){const q=getBook(code).set.items.find(x=>x.id===id);download(q.title+'.txt',q.body);return}
- if(cmd==='resume'){const r=getBook(code);return useSlate(r.set,r.set.items.length?7:5,r)}
- if(cmd==='prev'||cmd==='next'){shelfPage=Math.max(0,shelfPage+(cmd==='next'?1:-1));jump(7);return}
- if(cmd==='restore'){const f=$('restore-books');f.value='';f.click();return}
+async function gitAction(cmd,code){
  await lockBooks(async()=>{
-  if(cmd==='backup'){download('十分钟放映室_全部轮次_'+new Date().toISOString().slice(0,10)+'.json',bookBundle(),'application/json');return}
+  if(cmd==='backup'){download('十分钟放映室_我的故事_'+new Date().toISOString().slice(0,10)+'.json',bookBundle(),'application/json');return}
   const repo=pref('repo','').trim();
   assert(/^[a-zA-Z0-9-]{1,39}\/[a-zA-Z0-9_.-]{1,100}$/.test(repo)&&!['.','..'].includes(repo.split('/')[1]),'请填写 用户名/私有仓库名');
   assert(hasKey('git'),'请先填写 GitHub 令牌');
   const packet={repo};
   if(cmd==='push'){
    packet.text=bookBundle();
-   if(!confirm('把 '+JSON.parse(packet.text).rounds.length+' 轮的已入稿故事、选材、评审与收藏备份到 '+repo+'？有仓库权限的人均可阅读。将新增一个文件。'))return
+   if(!confirm('把 '+JSON.parse(packet.text).rounds.length+' 篇故事、选材、评审与收藏备份到 '+repo+'？有仓库权限的人均可阅读。将新增一个文件。'))return
   }
   if(cmd==='pull'){
    packet.file=backupFiles[Number(code)];assert(packet.file,'仓库已改变，请重新查看备份')
   }
   storyStatus='正在连接 '+repo+'…';draw();
   const out=await nativeCall('git-'+cmd,packet);
-  if(cmd==='pull'){storyStatus='';return mergeBooks(out.text)}
+  if(cmd==='pull'){storyStatus='';return importAll(JSON.parse(out.text))}
   if(cmd==='list'||cmd==='push')backupFiles=out.files||[];
   storyStatus=out.message;window.scrollTo(0,0)
  })
@@ -236,13 +239,10 @@ async function bookAction(a){
 document.addEventListener('input',e=>{
  const {id,value}=e.target;
  if(id==='repo31'){remember('repo',value.trim());backupFiles=[];document.querySelectorAll('button[data-a^="bk-pull-"]').forEach(x=>x.disabled=true)}
- if(id==='findBook'||id==='filterBook'){
-  if(id==='findBook')searchTerm=value;else roundFilter=value;
-  shelfPage=0;$('bookRows').innerHTML=shelfItems()
- }
+ if(id==='findBook'){searchTerm=value;shelfPage=0;$('bookRows').innerHTML=shelfItems()}
 });
 document.addEventListener('change',e=>{
  if(e.target.id!=='restore-books')return;
  const f=e.target.files?.[0];if(!f)return;
- lockBooks(async()=>{assert(f.size<=12*1024*1024,'备份文件超过 12 MB');await mergeBooks(await f.text())}).catch(storyError)
+ lockBooks(async()=>{assert(f.size<=12*1024*1024,'备份文件超过 12 MB');await importAll(JSON.parse((await f.text()).replace(/^\uFEFF/,'')))}).catch(storyError)
 });

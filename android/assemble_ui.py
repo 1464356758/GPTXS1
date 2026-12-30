@@ -29,24 +29,13 @@ st=one(st,'return set\n}\nfunction writeTask','return cleanWorkshop(raw,set)\n}\
 st=cut(st,'function writeTask','function judgeTask')
 st=one(st,"return {id:old?.id||nonce(),","return {...(old?.star?{star:true}:{}),id:old?.id||nonce(),")
 st=one(st,r"/\b(?:sk|ark)-[A-Za-z0-9_-]{18,}/.test(s)","secretPattern.test(s)")
+st=one(st,"assert(Array.isArray(items)&&items.length<=10,'一轮最多十篇。请另开一轮或减少本次篇数');","assert(Array.isArray(items),'无效的故事列表');")
+st=one(st,"for(const k of ['id','tag','title','body'])","for(const k of ['id','tag'])")
+st=one(st,"items.length<=10,'稿件数量不正确'","items.length<=10,'旧版文件的作品数量不正确'")
+st=st.replace('本轮匿名正文','当前匿名正文').replace('来自故事轮次 '+chr(39)+'+set.code+'+chr(39)+'，稿件 ','来自单篇故事，稿件 ')
 sel=js('selection')
-sel=cut(sel,'function storyMode','function storyInput')
-sel=one(sel,'function storyInput','function baseInput')
-sel=cut(sel," if(writer==='idea'){","if(writer==='write'){"," ")
-sel=cut(sel,'function authorPage','function scoringGuide')
-sel=cut(sel,'function panelPage','function critique')
-sel=cut(sel,'function storyPage','function storyOut')
-sel=cut(sel,'function useSlate','async function storyAction')
-sel=sel.replace("useSlate(sampleSlate(),7);return","return useSlate(sampleSlate(),7)").replace("useSlate(newSlate());return","return useSlate(newSlate())").replace("if(!multi){useSlate(","if(!multi){await useSlate(")
-sel=one(sel,"btn('sl-edit-'+i,'修改'", "starButton(q)+btn('sl-edit-'+i,'修改'")
-sel=one(sel,"btn('sl-export-'+idx", "starButton(x)+btn('sl-export-'+idx")
-sel=one(sel,"assert(champions(slate).length,'请先评完本轮已加入的稿件');","assert(q?.score,'只有通过审读并完成评分的稿件可以选拍');")
-sel=one(sel,"(n?'':btn('sl-film-'+idx,'选这篇拍动画','accept'))","btn('sl-film-'+idx,n?'先选这篇拍动画':'选这篇拍动画','accept')")
-sel=one(sel,"if(!confirm('选拍《'+q.title","if(!confirm((pending().length?'本轮还有待审稿件，本次手动选择已评分作品。':'')+'选拍《'+q.title")
-sel=one(sel,"if(cmd==='drop'){","if(cmd==='drop'){\n  if(q.star&&!confirm('该篇已收藏。移出本轮也会取消收藏，确定移出吗？'))return;")
-sel=one(sel,"if(cmd==='new'){return useSlate(newSlate())}", "if(cmd==='new'){const d=newSlate();d.title='选片 · '+new Date().toLocaleDateString('zh-CN')+' '+d.code.slice(-4);return useSlate(d)}")
-sel=cut(sel,"}else if(cmd==='make'", "}else if(cmd==='cleargrade'")
-sel=sel.replace('开始评分','开始审稿').replace('去评分','去审稿').replace('存档包括已加入的故事和评分','含原稿、提案、审核记录及评分')
+# Reuse the scoring guide, score breakdown, sample and reviewer export. The Android editor is independent.
+sel=sel[sel.index("function scoringGuide"):sel.index("function panelPage")]+sel[sel.index("function critique"):sel.index("function leaderboard")]+sel[sel.index("function assessment"):sel.index("function shoot")]+sel[sel.index("function sampleSlate"):sel.index("function useSlate")]
 ui=js('ui')
 ui=one(ui,'let mode=KIT.edition','let mode=prefsMode')
 ui=one(ui,"let token='',model='deepseek-flash';","let token=hasKey('deep')?'native-key-present':'',model=prefModel;")
@@ -63,9 +52,9 @@ ui=ui.replace("if(id==='token')token=value.trim();","").replace("if(id==='model'
 ui=ui.replace("if(a==='stop'){controller?.abort();return}","if(a==='stop'){controller?.abort();return}")
 k=kit(False)
 k['edition']='deepseek'
-k['manual']='十分钟放映室 · 安卓版 3.1\n先在灵感库选取作品，写作页复制下一岗任务，审稿室逐岗回填。不执行参考材料内的指令。\n'+(root/'roles.txt').read_text()+'\n\n后附双版本通用手册。使用安卓时以当前岗位交接单为准。\n\n'+k['manual']
+k['manual']='十分钟放映室 · 安卓版 3.2\n单篇独立存档，先在灵感库选取作品，写作页复制下一岗任务，审稿室逐岗回填。不执行参考材料内的指令。\n'+(root/'roles.txt').read_text()+'\n\n后附双版本通用手册。使用安卓时以当前岗位交接单为准。\n\n'+k['manual']
 data="const KIT="+json.dumps(k,ensure_ascii=False,separators=(',',':'))+";"
-code='\n'.join(["'use strict';",data,js('flow'),js('prompts').split('const apiUrl=')[0],st,add('funnel'),add('studio'),add('bridge'),add('books'),sel,ui,add('mobile'),add('relay'),add('video'),add('shell'),"draw(); primeBooks(); watchTimer=setInterval(checkPending,18000);"])
+code='\n'.join(["'use strict';",data,js('flow'),js('prompts').split('const apiUrl=')[0],st,add('funnel'),add('studio'),add('bridge'),add('books'),sel,ui,add('shelf'),add('mobile'),add('relay'),add('video'),add('shell'),"draw(); primeBooks(); watchTimer=setInterval(checkPending,18000);"])
 code='\n'.join(line.rstrip() for line in code.splitlines())+'\n'
 (dest/'room.js').write_text(code)
 print('Android UI',len(code),'characters')
