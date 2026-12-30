@@ -16,6 +16,15 @@ def label(n):
 def find(s, matchclass=False):
     for _ in range(7):
         nodes=texts()
+        if _ in [0,5]:
+            print('Looking for',s,'in',sorted(set(n.get('package','') for n in nodes)),flush=True)
+        if _==2 and s in ('体验十篇示例','十篇微故事') and not any(n.get("package")==pkg for n in nodes):
+            errors=shell('logcat','-d','-b','crash')
+            assert pkg not in errors, 'Application crash detected'
+            shell('input','keyevent','KEYCODE_WAKEUP')
+            shell('wm','dismiss-keyguard')
+            assert 'Status: ok' in shell('am','start','-W','-n',pkg+'/.MainActivity')
+            continue
         # The stock launcher's cold start dialog may cover the app on a slow CI runner.
         # Never dismiss an ANR belonging to the application under test.
         if any(label(n)=="Pixel Launcher isn't responding" for n in nodes):
@@ -45,6 +54,9 @@ if __name__=='__main__':
         print('PASS seed old data in V3.0',flush=True)
     else:
         find('十篇微故事')
+        find('动画制作')
+        find('故事创作')
+        print("PASS loaded V3.1 with old 10-story round",flush=True)
         press('榜单')
         find('本轮首选')
         press('DeepSeek')

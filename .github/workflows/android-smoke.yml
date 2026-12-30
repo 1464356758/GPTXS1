@@ -62,7 +62,13 @@ jobs:
           adb start-server
           "$ANDROID_HOME/emulator/emulator" @ReelTest -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -no-metrics > "$RUNNER_TEMP/reel.log" 2>&1 &
           emu_pid=$!
-          trap 'adb emu kill || true' EXIT
+          report() {
+            adb shell dumpsys activity activities | grep -E 'ResumedActivity|mFocusedActivity' | head -6 || true
+            adb shell logcat -d -b crash | tail -45 || true
+            adb logcat -d | grep -Ei 'Uncaught|FATAL EXCEPTION|ANR in |WebViewFactory|cn.weiwan.reel' | tail -40 || true
+            adb emu kill || true
+          }
+          trap report EXIT
           for tick in {1..70}; do
             if ! kill -0 "$emu_pid" 2>/dev/null; then tail -60 "$RUNNER_TEMP/reel.log"; exit 1; fi
             if timeout 6 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
@@ -78,17 +84,12 @@ jobs:
           python3 android/tests/device.py seed
           adb shell am force-stop cn.weiwan.reel
           adb install --no-incremental -r -t android/build/manual/reel-3.apk
+          sleep 6
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
           adb shell am start -W -n cn.weiwan.reel/.MainActivity | tee "$RUNNER_TEMP/start.log"
           grep -q 'Status: ok' "$RUNNER_TEMP/start.log"
           sleep 8
-          for attempt in 1 2 3; do
-            adb shell uiautomator dump /sdcard/check.xml || true
-            adb exec-out cat /sdcard/check.xml > "$RUNNER_TEMP/ui.xml" || true
-            if grep -Eq '故事创作|动画制作|DeepSeek' "$RUNNER_TEMP/ui.xml"; then break; fi
-            sleep 4
-          done
-          adb shell dumpsys activity activities | grep -E 'ResumedActivity|mFocusedActivity' | grep cn.weiwan.reel
-          adb logcat -d | grep -Ei 'Uncaught|FATAL EXCEPTION|WebViewFactory|cn.weiwan.reel' | tail -22 || true
-          grep -oE '故事创作|动画制作|DeepSeek|十分钟放映室' "$RUNNER_TEMP/ui.xml" | sort -u
-          grep -Eq '故事创作|动画制作|DeepSeek' "$RUNNER_TEMP/ui.xml"
           python3 android/tests/device.py verify
+          adb shell dumpsys activity activities | grep -E 'ResumedActivity|mFocusedActivity' | grep cn.weiwan.reel
+          if adb shell logcat -d -b crash | grep -q cn.weiwan.reel; then exit 1; fi
