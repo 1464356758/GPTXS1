@@ -17,6 +17,7 @@ function resumeBar(){
  return '<div class="notice">接力已暂停　'+E(flag.label)+'<div class="row">'+mbtn('resume','从断点继续','mini')+mbtn('cancelrun','结束本次','link')+'</div></div>'
 }
 function statusBox(){
+ if(busyMsg&&activeJob4)return '<section class="running"><small>本次已入库 '+activeJob4.created.length+' 篇　·　请求 '+requests+' / '+activeJob4.cap+'</small><h3>'+E(busyMsg)+'</h3><p class="mut">已入围 '+desk4.queue.length+' 条灵感　·　保持前台</p><div class="progress"></div><div class="row">'+(page===7?mbtn('follow','看进度','mini'):btn('t7','看总榜','accept'))+btn('stop','暂停任务','mini')+'</div></section>';
  if(busyMsg)return '<section class="running"><b>'+E(busyMsg)+'</b><p class="mut">已发出 '+requests+' 次请求 · 保持在前台 · 逐篇保存</p><div class="progress"></div><div class="row">'+(page===7?mbtn('follow','看进度','mini'):btn('t7','看总榜','accept'))+btn('stop','停止接力','mini')+'</div></section>';
  return resumeBar()+(storyStatus?warning(storyStatus):'')+(storyDanger?'<div class="warn">'+E(storyDanger)+'</div>':'')+(storageWarning?warning(storageWarning):'')+(errored?'<div class="card">'+headerline('回件未采用',errored.step.label)+'<p>已完成的步骤不必重做。可修正回件后重交，或重新请求当前岗位。</p>'+mbtn('correct','检查并修正回件','mini')+'</div>':'')
 }
@@ -68,17 +69,17 @@ function reviewRoom(){
  const b=studio(),n=slate.items.length,need=pending().filter(q=>canReview(q,b)).sort(newest).slice(0,10),blocked=pending().filter(q=>!canReview(q,b));
  if(!n)return block('还没有稿件','<p>先创作一篇或批量导入已有小说。</p>'+btn('t5','进入写作','primary'));
  selectionIndex=Math.max(0,Math.min(n-1,selectionIndex));const q=slate.items[selectionIndex],r=stateFor(q,b);
- const step=!q.score&&pendingAction(slate,b,q,b.auto),returned=issues(q,b).length&&!missing(q,b);
+ const step=reviewStep4(q),returned=issues(q,b).length&&!missing(q,b);
  const one=mode==='gpt'?'复制下一岗任务':'审读这篇';
- return '<section class="card">'+headerline('审稿室　/　R16 – R20','四岗审读，独立盲评')+'<p class="mut">每岗独立阅读全文，要求引用原文。任一岗位退件即暂缓打分。自动返修保留原稿，再交四岗复核。</p><label class="check"><input id="autofix" type="checkbox" '+(b.auto?'checked':'')+'>允许返修一版并保留原稿</label><div class="row">'+(mode==='deepseek'&&need.length?mbtn('auditall','审最近待办 · '+need.length+' 篇','primary'):'')+btn('t7','排行榜 · '+standings().ranked.length,'mini')+'</div>'+(blocked.length?warning(blocked.length+' 篇仍有退件，请逐篇修改后复审。'):'')+'</section>'+
+ return '<section class="card">'+headerline('审稿室　/　单篇复核','先首读，再交叉评分')+'<p class="mut">每岗独立阅读全文，要求引用原文。任一岗位退件即暂缓打分。自动返修保留原稿，再回到首读。</p><label class="check"><input id="autofix" type="checkbox" '+(b.auto?'checked':'')+'>允许返修一版并保留原稿</label><div class="row">'+(mode==='deepseek'&&need.length?zb('auditall','审最近待办 · '+need.length+' 篇','primary'):'')+btn('t7','排行榜 · '+standings().ranked.length,'mini')+'</div>'+(blocked.length?warning(blocked.length+' 篇仍有退件，请逐篇修改后复审。'):'')+'</section>'+
  '<section class="card"><label>稿件与审核进度'+choose('reviewChoice',slate.items.map((s,i)=>[i,(i+1)+'　'+s.title+' · '+(s.score?scoreOf(s)+' 分':!missing(s,b)&&issues(s,b).length?'退修':Object.keys(stateFor(s,b).checks).length+'/4')]),selectionIndex)+'</label><h2>《'+E(q.title)+'》</h2><p class="mut">v'+q.version+' · '+countText(q.body)+' 字符 · '+E(q.source)+'</p><b class="jade">'+rankBadge(q)+'</b>'+
- (isTeaching(q)?warning('本篇为预填教学示例，撤分可进行真实审稿。'):'')+
- details('阅读本版原文',pre(q.body))+'<div class="row">'+(!q.score&&step?mbtn('audit',one, 'primary'):q.score?btn('sl-cleargrade-'+selectionIndex,'撤分重评','mini'):'')+btn('sl-edit-'+selectionIndex,'手动改稿','mini')+mbtn('auditlog','导出审读记录','mini')+'</div>'+
- (returned&&r.attempt?warning('本版复审仍有退件，请手动修改。不会继续扣费循环。'):'')+starButton(q)+whyReview(q)+(q.score?critique(q):'')+'</section>'+details('R13 评分标准',scoringGuide())
+ (isTeaching(q)?warning('本篇为预填教学示例，仅供学习。'):'')+
+ details('阅读本版原文',pre(q.body))+'<div class="row">'+(!q.score&&step?zb('audit',one, 'primary'):q.score&&!isTeaching(q)&&current4(q)?btn('sl-cleargrade-'+selectionIndex,'撤分重评','mini'):'')+btn('sl-edit-'+selectionIndex,'手动改稿','mini')+mbtn('auditlog','导出审读记录','mini')+'</div>'+
+ (returned&&r.attempt?warning('本版复审仍有退件，请手动修改。不会继续扣费循环。'):'')+starButton(q)+scoreCard4(q)+whyReview(q)+(q.score?critique(q):'')+'</section>'+details('双评标准与限分',scoringGuide()+ruleCard4())
 }
 function reviewFile(){
  const q=slate.items[selectionIndex],r=stateFor(q,studio());
- download(q.tag+'-审读.txt',['《'+q.title+'》 v'+q.version,q.body,...reviewers.map(([k,n])=>{let v=r.checks[k];return k+'　'+n+'　'+(v?(v.pass?'通过':'退修')+'\n「'+v.quote+'」'+(v.second?'　对照「'+v.second+'」':'')+'\n'+v.finding+'\n'+v.fix:'待审')}),q.score?assessment(q):'暂未评分',...r.history.map(x=>'原稿 v'+x.version+'\n'+x.body)].join('\n\n'))
+ download(q.tag+'-审读.txt',['《'+q.title+'》 v'+q.version,q.body,...reviewers.map(([k,n])=>{let v=r.checks[k];return k+'　'+n+'　'+(v?(v.pass?'通过':'退修')+'\n「'+v.quote+'」'+(v.second?'　对照「'+v.second+'」':'')+'\n'+v.finding+'\n'+v.fix:'待审')}),q.score?assessment(q):'暂未评分',...(current4(q)?[q.lab.cold?'开场首读　'+q.lab.cold.why:'待首读',...[q.lab.a,q.lab.b].filter(Boolean).map(v=>assessment({...q,score:v})+'\n中段「'+v.middle+'」'),...(q.lab.a&&q.lab.b?decision4(q).reasons:[]),q.lab.proof?'高分复核　'+q.lab.proof.case+'\n反证　'+q.lab.proof.against:'']:[]),...r.history.map(x=>'原稿 v'+x.version+'\n'+x.body)].join('\n\n'))
 }
 async function adopt(step,x,by){
  let changed;

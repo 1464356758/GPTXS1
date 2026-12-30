@@ -125,7 +125,7 @@ async function singleStoryCases(){
  r("slate.items[1].score.marks[0]=14;slate.items[0].score.marks[0]=10");
  test.equal(r("standings().ranks.get(slate.items[0].id)"),11);
  test.equal(r("standings().ranks.get(slate.items[1].id)"),1);
- test.match(r("shelfMode='star';shelfItems()"),/第 11 名/);
+ test.match(r("shelfMode='star';shelfItems()"),/旧版评分 · 待复评/);
  await r("storyAction('sl-edit-0');entry.body+='另一个收尾。';storyAction('sl-keep')");
  test.equal(r("slate.items[0].star&&!slate.items[0].score&&slate.items[0].version===2"),true);
  test.equal(r("slate.items[4].tag"),tag);

@@ -18,13 +18,14 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
-          ref: 000d932d6dfb21ab8274ee3fa66bbc69fe3d2a4f
+          ref: a27470b708b0be13b31c280dc777f4a981324a08
           path: previous-release
           persist-credentials: false
-      - name: 检查单篇存储、十篇连写、全库排名、中断保护和视频流程
+      - name: 检查单篇存储、百篇盲选、全库排名、中断保护和视频流程
         run: |
           node android/tests/pipeline.cjs
           node android/tests/release31.cjs
+          node android/tests/press4.cjs
       - name: 编译与验签（仅用临时签名）
         shell: bash
         run: |

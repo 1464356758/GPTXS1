@@ -29,7 +29,7 @@ def find(s, matchclass=False):
         nodes=texts()
         if _ in [0,5]:
             print('Looking for',s,'in',sorted(set(n.get('package','') for n in nodes)),flush=True)
-        if _==2 and s in ('体验十篇示例','单篇创作') and not any(n.get("package")==pkg for n in nodes):
+        if _==2 and s in ('存档','百篇选片') and not any(n.get("package")==pkg for n in nodes):
             errors=shell('logcat','-d','-b','crash')
             assert pkg not in errors, 'Application crash detected'
             shell('input','keyevent','KEYCODE_WAKEUP')
@@ -46,6 +46,8 @@ def find(s, matchclass=False):
             title=n.get('class') if matchclass else label(n)
             if s in title and n.get('bounds')!='[0,0][0,0]':
                 return n
+        if _ in [1,3] and s in ('体验十篇示例','教学示例 · 10'):
+            shell('input','swipe','470','1320','470','870','350')
         time.sleep(1.5)
     print('Visible labels:',[label(n)[:48] for n in nodes if label(n) and 'EditText' not in n.get('class')][:25],flush=True)
     raise AssertionError('missing '+s)
@@ -60,17 +62,20 @@ if __name__=='__main__':
     pkg='cn.weiwan.reel'
     assert os.environ.get('GITHUB_ACTIONS')=='true' and shell('getprop','ro.kernel.qemu')=='1'
     if sys.argv[1]=='seed':
+        press('存档')
         press('体验十篇示例')
-        find('本轮首选')
-        print('PASS seed old data in V3.1',flush=True)
+        find('教学示例')
+        print('PASS seed old data in V3.2',flush=True)
     else:
-        find('单篇创作')
+        find('百篇选片')
         find('动画制作')
         find('故事创作')
-        print("PASS launched V3.2 single-story workspace",flush=True)
+        print("PASS launched V4.0 selection workspace",flush=True)
         press('榜单')
         find('全库总榜')
         find('教学示例 · 10')
+        shell('input','swipe','470','530','470','1640','390')
+        time.sleep(1)
         print('PASS legacy teaching stories separate from personal board',flush=True)
         press('DeepSeek')
         press('填写密钥')
@@ -82,7 +87,7 @@ if __name__=='__main__':
         shell('am','force-stop',pkg)
         assert 'Status: ok' in shell('am','start','-W','-n',pkg+'/.MainActivity')
         time.sleep(2)
-        find('单篇创作')
+        find('百篇选片')
         press('DeepSeek')
         find('7902')
-        print('PASS V3.1 -> V3.2 story migration, settings saved and recovered after force-stop',flush=True)
+        print('PASS V3.2 -> V4.0 story migration, settings saved and recovered after force-stop',flush=True)

@@ -92,7 +92,7 @@ public final class MainActivity extends Activity {
     private void takeIntent(Intent i){
         if(i!=null&&Intent.ACTION_SEND.equals(i.getAction())&&"text/plain".equals(i.getType())){
             String s=i.getStringExtra(Intent.EXTRA_TEXT);
-            if(s!=null&&s.contains("douyin.com/")){shared=s.substring(0,Math.min(1200,s.length()));sendShare();}
+            if(s!=null&&!s.trim().isEmpty()){shared=s.substring(0,Math.min(1200,s.length()));sendShare();}
         }
     }
     private void sendShare(){if(loaded&&shared!=null){web.evaluateJavascript("window.incomingShare("+JSONObject.quote(shared)+")",null);shared=null;}}
@@ -137,7 +137,7 @@ public final class MainActivity extends Activity {
     private void openLink(String raw)throws Exception{
         Uri u=Uri.parse(raw);String h=u.getHost();
         if(!"https".equals(u.getScheme())||u.getUserInfo()!=null||u.getPort()!=-1||
-          !Arrays.asList("douyin.com","www.douyin.com","v.douyin.com","m.douyin.com","www.newrank.cn","www.sohu.com","jinan.dzwww.com","okdata.online").contains(h))throw new IllegalArgumentException();
+          !Arrays.asList("douyin.com","www.douyin.com","v.douyin.com","m.douyin.com","news.cctv.com","www.thepaper.cn","www.gutenberg.org","zh.wikisource.org","www.v2ex.com","www.newrank.cn","www.sohu.com","jinan.dzwww.com","okdata.online").contains(h))throw new IllegalArgumentException();
         startActivity(new Intent(Intent.ACTION_VIEW,u).addCategory(Intent.CATEGORY_BROWSABLE));
     }
     private void pickSave(String id,String op,JSONObject data){

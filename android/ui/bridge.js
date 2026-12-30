@@ -28,7 +28,7 @@ function pref(k,d){try{return JSON.parse(localStorage.getItem('v3.'+k))??d}catch
 function remember(k,v){localStorage.setItem('v3.'+k,JSON.stringify(v))}
 const prefModel=pref('model','deepseek-flash'),prefsMode=pref('mode','deepseek');
 function safeLink(s){
- try{const u=new URL(s);return u.protocol==='https:'&&!u.username&&!u.password&&['v.douyin.com','www.douyin.com','douyin.com','m.douyin.com','www.newrank.cn','www.sohu.com','jinan.dzwww.com','okdata.online'].includes(u.hostname)?u.href:''}catch{return ''}
+ try{const u=new URL(s);return u.protocol==='https:'&&!u.username&&!u.password&&['v.douyin.com','www.douyin.com','douyin.com','m.douyin.com','news.cctv.com','www.thepaper.cn','www.gutenberg.org','zh.wikisource.org','www.v2ex.com','www.newrank.cn','www.sohu.com','jinan.dzwww.com','okdata.online'].includes(u.hostname)?u.href:''}catch{return ''}
 }
 function readFeed(text){
  const match=text.match(/<script[^>]+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/i);

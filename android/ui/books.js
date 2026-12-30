@@ -71,6 +71,7 @@ function storyOut(q){
   workshop:{serial:q.id,sources:[],insights:[],plans:[],notes:{[q.id]:{...rec,plan:null}},auto:studio().auto,autoFeed:false}};
  const checked=recoverSlate(single);
  assert(!q.score||checked.items[0].score,'评分依据不完整，未覆盖原分数');
+ if(q.lab)checked.lab=validateLab4(q,q.lab,rec);
  checked.origin=origin;checked.created=q.created;checked.updated=q.updated;return checked
 }
 function asRow(q){return {id:q.id,set:storyOut(q)}}
@@ -90,6 +91,7 @@ function splitLegacy(raw,stamp=Date.now()){
   let record=stateFor(q,b);
   q.origin=s.items.length===1&&raw.origin?normalizeOrigin(raw.origin):recordOrigin(b,record.plan,s.brief);
   record.plan=q.origin?.plan||null;
+  if(raw.lab&&s.items.length===1)q.lab=validateLab4(q,raw.lab,record);
   q.created=Number.isSafeInteger(raw.created)&&raw.created>0?raw.created:stamp-s.items.length+i;
   q.updated=Number.isSafeInteger(raw.updated)&&raw.updated>0?raw.updated:q.created;
   q.aspect=s.aspect;if(s.picked?.tag===q.tag)q.film=s.picked.film;
@@ -106,13 +108,14 @@ function mergeCandidates(candidates){
   const key=q.title+'\u0000'+q.body,copy=byText.get(key);
   if(copy){
    if(q.star&&!copy.star){copy.star=true;if(!articles.includes(copy))articles.push(copy)}
-   if(!copy.score&&q.score&&copy.tag===q.tag){copy.score=q.score;studio().notes[copy.id]=record;if(!articles.includes(copy))articles.push(copy)}
+   if(!copy.score&&q.score&&copy.tag===q.tag){copy.score=q.score;if(q.lab)copy.lab=q.lab;studio().notes[copy.id]=record;if(!articles.includes(copy))articles.push(copy)}
    continue
   }
   while(used.has(q.id))q.id=nonce();
   if(tags.has(q.tag)){
    do{q.tag='Q'+nonce()}while(tags.has(q.tag));
    if(q.score)q.score.code=q.tag;record.tag=q.tag;
+   if(q.lab){q.lab.tag=q.tag;for(const k of ['cold','previous','a','b','proof'])if(q.lab[k])q.lab[k].code=q.tag}
    for(let check of Object.values(record.checks))check.code=q.tag
   }
   tags.add(q.tag);used.add(q.id);byText.set(key,q);
@@ -185,7 +188,7 @@ async function primeBooks(){
   const focus=prior?.focus||slate.items.at(-1)?.id;
   selectionIndex=Math.max(0,slate.items.findIndex(q=>q.id===focus));
   if(page===0&&slate.items.length)page=5;
-  booksReady=true
+  reconcile4();booksReady=true
  }catch(e){
   bookProblem='故事库暂未打开，旧数据保留。'+e.message;
   storageWarning=bookProblem

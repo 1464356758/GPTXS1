@@ -1,5 +1,6 @@
 package cn.weiwan.reel;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.*;
 import java.net.*;
@@ -61,7 +62,7 @@ final class Api {
         HttpsURLConnection h=(HttpsURLConnection)new URL(url).openConnection();
         h.setInstanceFollowRedirects(false);h.setUseCaches(false);h.setConnectTimeout(18000);
         h.setReadTimeout(175000);h.setRequestProperty("Accept-Encoding","identity");
-        h.setRequestProperty("User-Agent","ReelStudioAndroid/3.0");
+        h.setRequestProperty("User-Agent","ReelStudioAndroid/4.0");
         pending.put(key,h);if(cancelled.contains(key))throw new Problem("已停止");
         return h;
     }
@@ -92,6 +93,23 @@ final class Api {
         return r;
     }
     JSONObject execute(String key,String op,JSONObject body)throws Exception{
+        if("topics".equals(op)||"comments".equals(op)){
+            boolean topics="topics".equals(op);
+            String id=body.optString("topic");
+            if(!topics&&!id.matches("[1-9][0-9]{0,10}"))throw new Problem("无效话题");
+            String path=topics?"topics/hot.json":"replies/show.json?topic_id="+id;
+            JSONArray list=new JSONArray(wire(key,"https://www.v2ex.com/api/"+path,null,null));
+            JSONArray rows=new JSONArray();
+            for(int i=0;i<list.length()&&rows.length()<18;i++){
+                JSONObject item=list.optJSONObject(i);if(item==null)continue;
+                String value=item.optString(topics?"title":"content","").trim();
+                long post=item.optLong("id",0);
+                if(post<=0||value.length()<(topics?4:9)||value.length()>(topics?120:230))continue;
+                if(value.contains("@")||value.contains("://")||value.matches("(?s).*\\d{7,}.*"))continue;
+                rows.put(new JSONObject().put("id",String.valueOf(post)).put(topics?"title":"text",value));
+            }
+            return new JSONObject().put(op,rows);
+        }
         if("feed".equals(op))return new JSONObject().put("html",wire(key,TREND,null,null));
         if("test".equals(op)){
             boolean deep="deep".equals(body.getString("provider"));

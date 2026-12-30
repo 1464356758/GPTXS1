@@ -2,14 +2,15 @@
 const realStories=()=>slate.items.filter(q=>!isTeaching(q));
 const newest=(a,b)=>b.created-a.created||b.updated-a.updated||a.id.localeCompare(b.id);
 function standings(){
- const ranked=realStories().filter(x=>x.score).sort((a,b)=>cmpScore(a,b)||newest(a,b));
+ const ranked=realStories().filter(x=>x.score).sort((a,b)=>Number(scored4(b))-Number(scored4(a))||cmpScore(a,b)||newest(a,b));
  const ranks=new Map();let rank=0;
- ranked.forEach((q,i)=>{if(!i||cmpScore(ranked[i-1],q)!==0)rank=i+1;ranks.set(q.id,rank)});
+ ranked.forEach((q,i)=>{if(!i||!!scored4(ranked[i-1])!==!!scored4(q)||cmpScore(ranked[i-1],q)!==0)rank=i+1;ranks.set(q.id,rank)});
  return {ranked,ranks}
 }
 function rankBadge(q,board=standings()){
  if(isTeaching(q))return '教学示例 · 不参榜';
- if(q.score)return '全库第 '+board.ranks.get(q.id)+' 名 / '+board.ranked.length+' 篇已评分';
+ if(q.score&&!scored4(q))return '旧版评分 · 待复评';
+ if(q.score)return '全库第 '+board.ranks.get(q.id)+' 名 / '+board.ranked.filter(scored4).length+' 篇已评分';
  const b=studio();
  return !missing(q,b)&&issues(q,b).length?'退修 · 暂未排名':'待评 · 已审 '+Object.keys(stateFor(q,b).checks).length+'/4'
 }
@@ -22,8 +23,8 @@ function shelfBack(){
  selectedItem='';storyStatus=storyDanger='';draw();window.scrollTo(0,restoreScroll);return true
 }
 function articleRow(q,board){
- const rank=board.ranks.get(q.id);
- return '<article class="book32"><div class="spread"><span class="place32 '+(rank<=3?'medal':'')+'">'+(rank?'第 '+rank+' 名':rankBadge(q,board))+'</span>'+starButton(q)+'</div>'+
+ const rank=scored4(q)?board.ranks.get(q.id):null;
+ return '<article class="book32"><div class="spread"><span class="place32 '+(rank&&rank<=3?'medal':'')+'">'+(rank?'第 '+rank+' 名':rankBadge(q,board))+'</span>'+starButton(q)+'</div>'+
  '<button class="read32" data-a="bk-open-'+q.id+'"><span class="spread"><b>'+E(q.title)+'</b>'+(q.score?'<strong>'+scoreOf(q)+' 分</strong>':'')+'</span><span class="excerpt">'+E(q.body.slice(0,100))+'</span><span class="spread"><small>'+E(stampLabel(q.created))+' · '+countText(q.body)+' 字符 · v'+q.version+'</small><small>读全文 ›</small></span></button></article>'
 }
 function shelfItems(){
@@ -39,22 +40,23 @@ function shelfItems(){
 }
 function shelfView(){
  const q=byId(selectedItem);if(q)return browseOne(q);
+ if(shelfMode==='final')return finalView4();
  const real=realStories(),scores=standings().ranked,stars=real.filter(x=>x.star).length,demos=slate.items.filter(isTeaching);
- return '<section class="card chart32">'+headerline('作品库　/　'+real.length+' 篇',shelfMode==='demo'?'教学示例':'全库总榜')+
+ return (shelfMode==='demo'?'':raceBar4())+'<section class="card chart32">'+headerline('作品库　/　'+real.length+' 篇',shelfMode==='demo'?'教学示例':'全库总榜')+
  '<div class="counts"><div>已评分 <b>'+scores.length+'</b></div><div>待评 <b>'+pending().length+'</b></div><div>收藏 <b>'+stars+'</b></div></div>'+
  '<div class="filters32">'+[['all','总榜'],['recent','最新'],['pending','待评'],['star','★ 收藏']].map(([k,t])=>bk('show-'+k,t,shelfMode===k?'chosen':'')).join('')+'</div>'+
  '<input type="search" id="findBook" aria-label="搜索作品" placeholder="搜索篇名或正文" value="'+E(searchTerm)+'">'+
- details('排名规则','<p>按作品最新有效评分从高到低。同分依次比较结尾、开头、动画可拍性，仍相同则并列。筛选后保留总榜名次。待评稿排在末尾，教学示例单独展示。</p>')+
+ details('排名规则','<p>新版按作品最新分数排列。旧分单独标记，复评后才能参加百篇选片。同分依次比较结尾、开头、动画可拍性，仍相同则并列。筛选后保留总榜名次。待评稿排在末尾，教学示例单独展示。</p>')+
  (demos.length?bk('show-demo','教学示例 · '+demos.length,'link'):'')+'</section><div id="bookRows">'+shelfItems()+'</div>'
 }
 function browseOne(q){
  const i=slate.items.indexOf(q),o=q.origin,g=o?.plan;
- return '<div class="spread">'+bk('back','‹ 返回榜单','mini')+starButton(q)+'</div><section class="card reader32">'+headerline(rankBadge(q),q.title)+
+ return '<div class="spread">'+bk('back',shelfMode==='final'?'‹ 返回选片':'‹ 返回榜单','mini')+starButton(q)+'</div><section class="card reader32">'+headerline(rankBadge(q),q.title)+
  '<div class="spread"><small>'+E(stampLabel(q.created))+' · v'+q.version+' · '+countText(q.body)+' 字符</small><b class="accent">'+(q.score?scoreOf(q)+' 分':'待评分')+'</b></div>'+
  (active?'<p class="mut">写作中可阅读全文，任务结束后可改稿和导出。</p>':'<div class="row">'+bk('review-'+q.id,q.score?'查看审稿':'去审这篇','mini')+btn('sl-edit-'+i,'改稿','mini')+bk('txt-'+q.id,'导出 TXT','mini')+'</div>')+
- (q.score?details('七项评分与改稿建议',critique(q)):'')+details('四岗审读与返修记录',whyReview(q))+
+ scoreCard4(q)+(q.score?details('七项评分与改稿建议',critique(q)):'')+details('四岗审读与返修记录',whyReview(q))+
  (g?details('本篇灵感与提案','<p>'+E(o.source?.title||'')+'　'+E(o.idea?.heart||'')+'</p><p>'+E([g.place,g.object,g.relation,g.conflict,g.ending].join(' · '))+'</p>'+(o.reading?'<p>预审 '+totalOf(o.reading.marks)+' 分 · '+E(o.reading.why)+'</p>':'')):'')+
- (!active&&q.score?'<div class="row">'+choose('filmAspect',[['16:9','16:9 横屏'],['9:16','9:16 竖屏']],q.aspect)+btn('sl-film-'+i,'选这篇拍动画','primary')+'</div>':'')+
+ (!active&&q.score&&(!current4(q)||decision4(q).eligible)?'<div class="row">'+choose('filmAspect',[['16:9','16:9 横屏'],['9:16','9:16 竖屏']],q.aspect)+btn('sl-film-'+i,'选这篇拍动画','primary')+'</div>':'')+
  '<div class="paper32">'+E(q.body)+'</div><div class="row">'+bk('back','‹ 返回榜单','mini')+bk('json-'+q.id,'导出单篇存档','mini')+'</div>'+details('作品管理',bk('drop-'+q.id,'删除这篇作品','link'))+'</section>'
 }
 function storyList(){
@@ -128,6 +130,7 @@ async function addManual(rows,source,old=null){
  const existing=slate.items.filter(t=>t!==old),bodies=new Set(existing.map(t=>uniqueText(t.body)));
  more.forEach((q,i)=>{
   const key=uniqueText(q.body);assert(!bodies.has(key),'《'+q.title+'》与已有正文重复，未写入');bodies.add(key);
+  if(old?.lab)q.lab=lab4(q,old.lab.seed);
   Object.assign(q,{created:old?.created||now-more.length+i+1,updated:now,aspect:old?.aspect||slate.aspect,origin:old?.origin||null})
  });
  replaceStories(slate,old?slate.items.map(t=>t===old?more[0]:t):[...existing,...more]);
@@ -174,11 +177,14 @@ async function storyAction(a){
    return addManual([entry],old?.source||'自行录入',old)
   }
   if(cmd==='cleargrade'&&q?.score&&confirm('撤下《'+q.title+'》的评分及本版审读，重评只影响这一篇。继续？')){
-   q.score=null;q.tag='Q'+nonce();delete q.film;stateFor(q,studio());slate.rev++;await commitArticles([q]);return
+   q.score=null;q.tag='Q'+nonce();delete q.film;if(q.lab)q.lab=lab4(q,q.lab.seed);stateFor(q,studio());slate.rev++;await commitArticles([q]);return
   }
   if(cmd==='film'){
    assert(q?.score&&(clearForScore(q,studio())||isTeaching(q)),'请先通过本篇审读和评分');
+   assert(!current4(q)||decision4(q).eligible,'这篇尚未通过可拍性门槛');
    const aspect=$('filmAspect')?.value||q.aspect,project=filmFor({...slate,aspect},q);
+   const final=currentFinal4()?.result;
+   if(final?.winner===q.tag)project.note+=[ '', '终审选拍建议　'+final.why,'试拍要验证　'+final.risk,...final.trial.map((v,i)=>'开场试镜 '+(i+1)+'　'+v)].join('\n');
    if(!confirm('将《'+q.title+'》交给动画制作，只发送本篇正文及改编建议。本次不调用模型。继续？'))return;
    start(project);if(p===project){q.film=project.code;q.aspect=aspect;await commitArticles([q])}
   }
